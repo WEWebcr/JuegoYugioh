@@ -17761,9 +17761,22 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         return;
       }
 
+      // Torrential Tribute: permitir activación manual con confirmación si hay monstruos en el campo
+      if (val === 'TORRENTIAL' || cName === 'Torrential Tribute' || cName === 'Tributo Torrencial') {
+        var totalFieldMons = ((g.field || []).filter(Boolean).length + (g.enemy || []).filter(Boolean).length + (g.linkZones || []).filter(Boolean).length + (g.enemyLinkZones || []).filter(Boolean).length);
+        if (totalFieldMons === 0) {
+          duelToast('No hay monstruos en el campo para destruir con Tributo Torrencial.');
+          return;
+        }
+        if (typeof window.promptPlayerTorrentialTribute === 'function') {
+          window.promptPlayerTorrentialTribute(i, null, 'manual');
+        }
+        return;
+      }
+
       // Automatic response traps
-      if (['MIRROR_FORCE', 'TRAP_HOLE', 'MAGIC_CYLINDER', 'NEGATE_ATTACK', 'SAKURETSU_ARMOR', 'TORRENTIAL', 'WIDESPREAD_RUIN', 'EATGABOON', 'BEAR_TRAP', 'INVISIBLE_WIRE', 'ACID_TRAP_HOLE', 'GOBLIN_FAN', 'BAD_REACTION_TO_SIMOCHI', 'REVERSE_TRAP', 'FAKE_TRAP', 'BOTTOMLESS_TRAP_HOLE', 'BOTTOMLESS'].includes(val) ||
-          ['Trap Hole', 'Sakuretsu Armor', 'Negate Attack', 'Mirror Force', 'Torrential Tribute', 'Widespread Ruin', 'Eatgaboon', 'Bear Trap', 'Invisible Wire', 'Acid Trap Hole', 'Goblin Fan', 'Bad Reaction to Simochi', 'Reverse Trap', 'Fake Trap', 'Bottomless Trap Hole'].includes(cName)) {
+      if (['MIRROR_FORCE', 'TRAP_HOLE', 'MAGIC_CYLINDER', 'NEGATE_ATTACK', 'SAKURETSU_ARMOR', 'WIDESPREAD_RUIN', 'EATGABOON', 'BEAR_TRAP', 'INVISIBLE_WIRE', 'ACID_TRAP_HOLE', 'GOBLIN_FAN', 'BAD_REACTION_TO_SIMOCHI', 'REVERSE_TRAP', 'FAKE_TRAP', 'BOTTOMLESS_TRAP_HOLE', 'BOTTOMLESS'].includes(val) ||
+          ['Trap Hole', 'Sakuretsu Armor', 'Negate Attack', 'Mirror Force', 'Widespread Ruin', 'Eatgaboon', 'Bear Trap', 'Invisible Wire', 'Acid Trap Hole', 'Goblin Fan', 'Bad Reaction to Simochi', 'Reverse Trap', 'Fake Trap', 'Bottomless Trap Hole'].includes(cName)) {
         duelToast(cName + ' es una Trampa de respuesta automática. Se activará cuando el rival ataque o invoque.');
         return;
       }
@@ -18010,7 +18023,157 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   };
   var isTrapReady = window.isTrapReady;
 
-  // Verificador Universal de Trampas ante Invocación (Trap Hole, Torrential Tribute)
+  // Ejecutor definitivo de Tributo Torrencial: destruye TODOS los monstruos en AMBOS campos (tuyos y del oponente)
+  window.isTorrentialTrapCard = function(c) {
+    if (!c) return false;
+    var cv = String(c.value || '').toUpperCase();
+    var cn = String(c.name || '').toLowerCase().trim();
+    return cv === 'TORRENTIAL' || cn === 'torrential tribute' || cn === 'tributo torrencial';
+  };
+
+  window.executeTorrentialTribute = function(trapSide, trapIdx) {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g) return false;
+    var back = (trapSide === 'player') ? (g.playerBack || []) : (g.enemyBack || []);
+    var grave = (trapSide === 'player') ? (g.grave = g.grave || []) : (g.enemyGrave = g.enemyGrave || []);
+    var trapCard = back[trapIdx];
+    if (!trapCard || !window.isTorrentialTrapCard(trapCard)) return false;
+
+    back[trapIdx] = null;
+    grave.push(Object.assign({}, trapCard, { set: false, faceUp: true }));
+
+    // Destruir TODOS los monstruos en AMBOS campos (campo del jugador + campo del rival + zonas extra)
+    var destroyedPlayer = 0;
+    var destroyedEnemy = 0;
+    if (typeof window.destroyMonstersSide === 'function') {
+      destroyedPlayer = window.destroyMonstersSide('player');
+      destroyedEnemy = window.destroyMonstersSide('enemy');
+    } else {
+      for (var pi = 0; pi < (g.field || []).length; pi++) {
+        if (g.field[pi]) {
+          g.field[pi].faceDown = false; g.field[pi].faceDownSet103 = false; g.field[pi].faceUp = true;
+          g.grave.push(g.field[pi]); g.field[pi] = null; destroyedPlayer++;
+        }
+      }
+      for (var ei = 0; ei < (g.enemy || []).length; ei++) {
+        if (g.enemy[ei]) {
+          g.enemy[ei].faceDown = false; g.enemy[ei].faceDownSet103 = false; g.enemy[ei].faceUp = true;
+          g.enemyGrave.push(g.enemy[ei]); g.enemy[ei] = null; destroyedEnemy++;
+        }
+      }
+      for (var li = 0; li < (g.linkZones || []).length; li++) {
+        if (g.linkZones[li]) { g.grave.push(g.linkZones[li]); g.linkZones[li] = null; destroyedPlayer++; }
+      }
+      for (var eli = 0; eli < (g.enemyLinkZones || []).length; eli++) {
+        if (g.enemyLinkZones[eli]) { g.enemyGrave.push(g.enemyLinkZones[eli]); g.enemyLinkZones[eli] = null; destroyedEnemy++; }
+      }
+    }
+
+    var totalDest = destroyedPlayer + destroyedEnemy;
+    g.selected = [];
+    if (window.playDestroySound) window.playDestroySound();
+    var labelTor = (trapSide === 'player') ? '¡Tu Tributo Torrencial activado!' : '¡El rival activa Tributo Torrencial!';
+    var detailMsg = 'Destruyó todos los monstruos en ambos campos (Tuyos: ' + destroyedPlayer + ', Rival: ' + destroyedEnemy + ').';
+    if (typeof duelToast === 'function') duelToast(labelTor + ' ' + detailMsg);
+    if (typeof log === 'function') log(labelTor + ' ' + detailMsg);
+    if (typeof render === 'function') render();
+    return true;
+  };
+
+  // Modal interactivo preguntando al jugador si desea activar Tributo Torrencial
+  window.promptPlayerTorrentialTribute = function(trapIdx, summonedCard, summonedSide) {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g || g.duelOver) return;
+    if (document.getElementById('fmrTorrentialPromptModal')) return;
+
+    var playerCount = (g.field || []).filter(Boolean).length + (g.linkZones || []).filter(Boolean).length;
+    var enemyCount = (g.enemy || []).filter(Boolean).length + (g.enemyLinkZones || []).filter(Boolean).length;
+    var summonedName = summonedCard ? (summonedCard.name || summonedCard[0] || 'un monstruo') : '';
+    var triggerLine = summonedSide === 'manual'
+      ? '¿Deseas activar Tributo Torrencial ahora?'
+      : (summonedSide === 'enemy'
+          ? 'El rival ha invocado a <b style="color:#ff7b8a;">' + summonedName + '</b>.'
+          : 'Has invocado a <b style="color:#66e8ff;">' + summonedName + '</b>.');
+
+    var imgSrc = (typeof window.resolveModernCardImg === 'function')
+      ? window.resolveModernCardImg({ name: 'Torrential Tribute' })
+      : ((window.CUSTOM_LOCAL_IMAGES && window.CUSTOM_LOCAL_IMAGES['Torrential Tribute']) || '');
+
+    var overlay = document.createElement('div');
+    overlay.id = 'fmrTorrentialPromptModal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1000005;background:rgba(5,9,18,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:"Segoe UI",system-ui,sans-serif;';
+    overlay.innerHTML =
+      '<div style="width:min(380px,94vw);background:linear-gradient(180deg,#1a1428 0%,#0d111c 100%);border:2px solid #e040fb;border-radius:14px;padding:18px;box-shadow:0 0 32px rgba(224,64,251,0.45),0 16px 48px rgba(0,0,0,0.9);display:flex;flex-direction:column;align-items:center;gap:12px;color:#f0f4ff;text-align:center;">' +
+        '<div style="font-size:16px;font-weight:900;letter-spacing:0.06em;color:#ff80ff;text-shadow:0 0 10px rgba(224,64,251,0.7);">⚡ ¿ACTIVAR TRIBUTO TORRENCIAL?</div>' +
+        (imgSrc ? '<div style="width:118px;aspect-ratio:59/86;border-radius:7px;overflow:hidden;border:2px solid #e040fb;box-shadow:0 6px 20px rgba(0,0,0,0.8);"><img src="' + imgSrc + '" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>' : '') +
+        '<div style="font-size:13px;line-height:1.45;color:#dbe6f5;">' + triggerLine + '<br/>Si la activas, destruirá <b>TODOS los monstruos en ambos campos</b> (tanto los del rival como los tuyos).</div>' +
+        '<div style="display:flex;gap:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:6px 14px;font-size:12px;font-weight:800;">' +
+          '<span style="color:#66e8ff;">Tus monstruos: ' + playerCount + '</span>' +
+          '<span style="color:#666;">|</span>' +
+          '<span style="color:#ff7b8a;">Rival: ' + enemyCount + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:10px;width:100%;margin-top:4px;">' +
+          '<button id="btnConfirmTorrentialYes" type="button" style="flex:1;padding:11px 10px;border-radius:9px;border:1.5px solid #ff80ff;background:linear-gradient(135deg,#c2185b,#8e24aa);color:#fff;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 0 16px rgba(224,64,251,0.55);">⚡ SÍ, ACTIVAR</button>' +
+          '<button id="btnConfirmTorrentialNo" type="button" style="flex:1;padding:11px 10px;border-radius:9px;border:1px solid rgba(140,165,195,0.35);background:rgba(28,36,52,0.9);color:#c2d4e8;font-size:13px;font-weight:800;cursor:pointer;">NO ACTIVAR</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+    var yesBtn = document.getElementById('btnConfirmTorrentialYes');
+    var noBtn = document.getElementById('btnConfirmTorrentialNo');
+    if (yesBtn) {
+      yesBtn.onclick = function() {
+        overlay.remove();
+        window.executeTorrentialTribute('player', trapIdx);
+      };
+    }
+    if (noBtn) {
+      noBtn.onclick = function() {
+        overlay.remove();
+        if (typeof log === 'function') log('Decidiste no activar Tributo Torrencial.');
+      };
+    }
+  };
+
+  // Verificador central de Tributo Torrencial ante CUALQUIER invocación (propia o rival)
+  window.handleTorrentialTributeTrigger = function(summonedCard, summonedSide) {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g || !summonedCard || g.duelOver) return false;
+    if (summonedCard._torrentialChecked) return false;
+    summonedCard._torrentialChecked = true;
+
+    // 1. ¿El JUGADOR tiene Tributo Torrencial boca abajo listo? Preguntar siempre (funciona en invocación rival O propia)
+    var pBack = g.playerBack || [];
+    var pTorIdx = pBack.findIndex(function(c) {
+      return c && c.set && isTrapReady(c) && window.isTorrentialTrapCard(c);
+    });
+    if (pTorIdx >= 0) {
+      window.promptPlayerTorrentialTribute(pTorIdx, summonedCard, summonedSide);
+      return false; // No bloquear síncronamente: el jugador decide en el modal
+    }
+
+    // 2. ¿El RIVAL (IA) tiene Tributo Torrencial listo cuando el JUGADOR invoca?
+    if (summonedSide === 'player') {
+      var eBack = g.enemyBack || [];
+      var eTorIdx = eBack.findIndex(function(c) {
+        return c && c.set && isTrapReady(c) && window.isTorrentialTrapCard(c);
+      });
+      if (eTorIdx >= 0) {
+        var pMons = (g.field || []).filter(Boolean);
+        var eMons = (g.enemy || []).filter(Boolean);
+        var pMax = pMons.reduce(function(mx, m) { return Math.max(mx, Number(m.atk || m[4] || 0)); }, 0);
+        var eMax = eMons.reduce(function(mx, m) { return Math.max(mx, Number(m.atk || m[4] || 0)); }, 0);
+        // La IA activa Tributo Torrencial si el jugador tiene más monstruos o un monstruo igual/más fuerte que el suyo
+        if (pMons.length >= eMons.length || pMax >= eMax) {
+          return window.executeTorrentialTribute('enemy', eTorIdx);
+        }
+      }
+    }
+
+    return false;
+  };
+
+  // Verificador Universal de Trampas ante Invocación (Torrential Tribute, Bottomless Trap Hole, Trap Hole)
   window.checkSummonTraps = function(summonedCard, summonedSide, slotIndex) {
     if (!game || !summonedCard) return false;
     var defendingSide = summonedSide === 'enemy' ? 'player' : 'enemy';
@@ -18019,33 +18182,11 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     var sumField = summonedSide === 'enemy' ? game.enemy : game.field;
     var sumGrave = summonedSide === 'enemy' ? game.enemyGrave : game.grave;
 
-    // 1. Torrential Tribute
-    var torIdx = defBack.findIndex(function(c) {
-      return c && c.set && isTrapReady(c) && (c.value === 'TORRENTIAL' || c.name === 'Torrential Tribute');
-    });
-    if (torIdx >= 0) {
-      var trapTor = defBack[torIdx];
-      defBack[torIdx] = null;
-      defGrave.push(Object.assign({}, trapTor, { set: false, faceUp: true }));
-      var torDest = 0;
-      for (var ei = 0; ei < (game.enemy || []).length; ei++) {
-        var em = game.enemy[ei];
-        if (em && !isEgyptianGod(em.name || em[0])) {
-          game.enemyGrave.push(em); game.enemy[ei] = null; torDest++;
-        }
+    // 1. Torrential Tribute (pregunta al jugador si desea activarlo; destruye TODOS los monstruos en ambos campos)
+    if (typeof window.handleTorrentialTributeTrigger === 'function') {
+      if (window.handleTorrentialTributeTrigger(summonedCard, summonedSide)) {
+        return true;
       }
-      for (var pi = 0; pi < (game.field || []).length; pi++) {
-        var pm = game.field[pi];
-        if (pm && !isEgyptianGod(pm.name || pm[0])) {
-          game.grave.push(pm); game.field[pi] = null; torDest++;
-        }
-      }
-      if (window.playDestroySound) window.playDestroySound();
-      var labelTor = defendingSide === 'player' ? '¡Tu Torrential Tribute activado!' : '¡El rival activa Torrential Tribute!';
-      if (typeof duelToast === 'function') duelToast(labelTor + ' (' + torDest + ' monstruos destruidos)');
-      if (typeof log === 'function') log(labelTor + ' Destruye todos los monstruos en el campo (' + torDest + ').');
-      if (typeof render === 'function') render();
-      return true;
     }
 
     var sAtk = (typeof window.getCardStats === 'function' ? window.getCardStats(summonedCard).atk : null);

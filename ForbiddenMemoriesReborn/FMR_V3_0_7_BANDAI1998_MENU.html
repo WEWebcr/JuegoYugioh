@@ -7333,26 +7333,23 @@ body[data-phase106="EP"] #epBtn{
   let summonScanBusy109=false;
   function resolveSummonTrap109(summonedSide,entry){
     if(!entry||!entry.card||entry.card.faceDown||entry.card.faceDownSet103)return false;
+    if(typeof window.handleTorrentialTributeTrigger==='function'){
+      if(window.handleTorrentialTributeTrigger(entry.card,summonedSide))return true;
+    }
     const defender=other109(summonedSide),d=ownerData109(defender);
     let pick=null;
     for(let i=0;i<d.back.length;i++){
       const c=d.back[i];
       const isRdy = window.isTrapReady ? window.isTrapReady(c) : (c && c.set && ((c.setSide !== game.turn) || game.turnNo > (c.setTurn||0)));
       if(!c||!c.set||!isRdy)continue;
-      if(c.value==='TORRENTIAL'||c.name==='Torrential Tribute'){pick={card:c,index:i};break;}
+      if(c.value==='TORRENTIAL'||c.name==='Torrential Tribute'||c.name==='Tributo Torrencial')continue;
       if((c.value==='TRAP_HOLE'||c.name==='Trap Hole')&&Number(entry.card.atk||0)>=1000){pick={card:c,index:i};break;}
     }
     if(!pick)return false;
     consumeTrap109(defender,pick);
-    if(pick.card.value==='TORRENTIAL'||pick.card.name==='Torrential Tribute'){
-      const n=destroyAllMonsters109('player')+destroyAllMonsters109('enemy');
-      if(typeof log==='function')log('¡Torrential Tribute! Se destruyen '+n+' monstruo(s) en el Campo.');
-      if(typeof duelToast==='function')duelToast('¡Torrential Tribute destruyó todos los monstruos en el campo!');
-    }else{
-      if(removeMonster109(summonedSide,entry)){
-        if(typeof log==='function')log('¡Trap Hole! '+(entry.card.name||'El monstruo')+' ('+(entry.card.atk||0)+' ATK) es destruido al ser invocado.');
-        if(typeof duelToast==='function')duelToast('¡Trap Hole destruyó a '+(entry.card.name||'monstruo')+' ('+(entry.card.atk||0)+' ATK)!');
-      }
+    if(removeMonster109(summonedSide,entry)){
+      if(typeof log==='function')log('¡Trap Hole! '+(entry.card.name||'El monstruo')+' ('+(entry.card.atk||0)+' ATK) es destruido al ser invocado.');
+      if(typeof duelToast==='function')duelToast('¡Trap Hole destruyó a '+(entry.card.name||'monstruo')+' ('+(entry.card.atk||0)+' ATK)!');
     }
     return true;
   }
