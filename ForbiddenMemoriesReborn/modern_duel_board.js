@@ -13,7 +13,7 @@
   var style = document.createElement('style');
   style.id = 'fmr-modern-duel-board-css';
   style.textContent = `
-    /* Neutralize legacy clutter, portrait nag, floating bar, version badge, and artificial zoom */
+    /* Neutralize legacy clutter, portrait nag, and artificial zoom (ONLY hide APK HUD when actually inside an active duel!) */
     body #duelTopHeader,
     body #campaignDuelHud3000,
     body .viewNav,
@@ -23,18 +23,15 @@
     body .cardInfoPanel,
     body .rowTitle,
     body .boardCenter > .section,
-    body.in-duel #fmr-mobile-floating-hud,
-    body.view-field #fmr-mobile-floating-hud,
-    body.in-duel .versionBadge,
-    body.view-field .versionBadge {
+    body.mdb-active-duel #fmr-mobile-floating-hud,
+    body.mdb-active-duel .versionBadge {
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
     }
 
-    /* Dock floating music button cleanly under top-left icons so opponent hand & player hand are 100% free */
-    body.in-duel #musicToggle302,
-    body.view-field #musicToggle302 {
+    /* Dock floating music button cleanly under top-left icons ONLY during an active duel */
+    body.mdb-active-duel #musicToggle302 {
       width: 30px !important;
       height: 30px !important;
       font-size: 13px !important;
@@ -1735,13 +1732,22 @@
   };
 
   // 7. HOOK RENDER LOOP TO KEEP MODERN BOARD ALWAYS SYNCED
+  function syncActiveDuelClass() {
+    var w = document.getElementById('duelBoardWrapper');
+    var inMenu = !!(document.getElementById('custom-main-menu') || document.getElementById('map-container-overlay') || document.getElementById('custom-shop-menu'));
+    var isVisible = !!(w && w.style.display !== 'none' && window.getComputedStyle(w).display !== 'none' && !inMenu);
+    if (document.body) {
+      document.body.classList.toggle('mdb-active-duel', isVisible);
+    }
+  }
+
   function attachModernRenderHook() {
     if (typeof window.render === 'function' && !window.__modernBoardRenderHooked) {
       window.__modernBoardRenderHooked = true;
       var prevRender = window.render;
       window.render = function() {
         var r = prevRender.apply(this, arguments);
-        try { syncModernBoardVisuals(); } catch(_) {}
+        try { syncActiveDuelClass(); syncModernBoardVisuals(); } catch(_) {}
         return r;
       };
       try { render = window.render; } catch(_) {}
@@ -1749,12 +1755,13 @@
   }
 
   attachModernRenderHook();
+  setInterval(syncActiveDuelClass, 400);
   document.addEventListener('DOMContentLoaded', function() {
     attachModernRenderHook();
-    try { syncModernBoardVisuals(); } catch(_) {}
+    try { syncActiveDuelClass(); syncModernBoardVisuals(); } catch(_) {}
   });
   setTimeout(function() {
     attachModernRenderHook();
-    try { syncModernBoardVisuals(); } catch(_) {}
+    try { syncActiveDuelClass(); syncModernBoardVisuals(); } catch(_) {}
   }, 300);
 })();
