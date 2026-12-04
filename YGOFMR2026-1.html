@@ -23318,12 +23318,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
   window.aiHandSummonOrSet = function() {
     if (typeof game === 'undefined' || !game || game.turn !== 'enemy') return;
     var opp = (window.storyOpponent || window.lastDuelOpponent || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
-    var isGodBoss = (opp === 'marik' || opp === 'kaiba' || opp === 'seto' || opp === 'yugi');
+    var isGodBoss = false; // Sin privilegios injustos para jefes: todos siguen las mismas reglas de invocación y trampas
     var hand = Array.isArray(game.enemyHand) ? game.enemyHand : [];
 
     var godIdx = hand.findIndex(function(c) { return c && isEgyptianGod(c.name || c[0]); });
 
-    // Invocación de Dios Egipcio SIN tributos para Yugi, Kaiba y Marik (3 tributos solo para el jugador)
+    // Invocación de Dios Egipcio: requiere 3 tributos en campo igual que el jugador
     if (godIdx >= 0 && isGodBoss) {
       var targetSlot = (game.enemy || []).findIndex(function(x) { return !x; });
       if (targetSlot < 0) {
@@ -24842,10 +24842,6 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
     for (var k = 0; k < targetList.length; k++) {
       var m = targetList[k];
       if (m) {
-        if (typeof isEgyptianGod === 'function' && isEgyptianGod(m.name || m[0])) {
-          if (typeof duelToast === 'function') duelToast('¡' + (m.name || 'Dios Egipcio') + ' es inmune a las Espadas de Luz Ocultadora!');
-          continue;
-        }
         m.pos = 'DEF';
         m.faceDown = true;
         m.faceUp = false;
@@ -24855,13 +24851,11 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
       }
     }
     if (activatorSide === 'player' && g.enemyLinkField) {
-      if (typeof isEgyptianGod !== 'function' || !isEgyptianGod(g.enemyLinkField.name || g.enemyLinkField[0])) {
-        g.enemyLinkField.pos = 'DEF';
-        g.enemyLinkField.faceDown = true;
-        g.enemyLinkField.faceUp = false;
-        g.enemyLinkField.faceDownSet103 = true;
-        count++;
-      }
+      g.enemyLinkField.pos = 'DEF';
+      g.enemyLinkField.faceDown = true;
+      g.enemyLinkField.faceUp = false;
+      g.enemyLinkField.faceDownSet103 = true;
+      count++;
     }
     if (window.playSetSound) window.playSetSound();
     if (typeof render === 'function') render();
@@ -26988,10 +26982,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         for (var k = 0; k < (g.enemy || []).length; k++) {
           var em = g.enemy[k];
           if (em) {
-            if (isEgyptianGod(em.name || em[0])) {
-              if (typeof log === 'function') log('¡El Dios Egipcio ' + (em.name || 'Dios') + ' resiste la destrucción de Crush Card Virus!');
-              continue;
-            }
             g.enemyGrave.push(em);
             g.enemy[k] = null;
             destroyedCount++;
@@ -27233,7 +27223,11 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   // Universal Trap Timing & Readiness Resolver (Regla Oficial FMR: 1 turno completo / Fase Final tras colocar)
   window.isTrapReady = function(c) {
     if (!c || !c.set) return false;
-    var isTrap = (c.kind === 'TRAP' || (c.type && String(c.type).toUpperCase() === 'TRAP') || c.value === 'DUST_TORNADO' || c.name === 'Dust Tornado' || (c.value && String(c.value).includes('TRAP')));
+    var valStr = String(c.value || '').toUpperCase();
+    var typeStr = String(c.type || '').toUpperCase();
+    var kindStr = String(c.kind || '').toUpperCase();
+    var nameLow = String(c.name || '').toLowerCase();
+    var isTrap = (kindStr === 'TRAP' || typeStr === 'TRAP' || valStr === 'DUST_TORNADO' || nameLow === 'dust tornado' || valStr.includes('TRAP') || valStr === 'MIRROR_FORCE' || valStr === 'MAGIC_CYLINDER' || valStr === 'TORRENTIAL' || valStr === 'SAKURETSU_ARMOR' || valStr === 'NEGATE_ATTACK' || valStr === 'WIDESPREAD_RUIN' || valStr === 'WABOKU' || valStr === 'CRUSH_CARD_VIRUS');
     if (!isTrap) return true;
 
     var g = (typeof game !== 'undefined' && game) ? game : (typeof window !== 'undefined' ? window.game : null);
@@ -27245,21 +27239,30 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     var currentTurn = Number(g.turnNo || 1);
     var currentSide = g.turn; // 'player' or 'enemy'
 
-    // Si fue colocada en esta misma acción / turno por el jugador actual
-    if (c._setThisTurn != null && Number(c._setThisTurn) === currentTurn) {
-      if (c.setSide && c.setSide === currentSide) return false;
+    // Determinar dueño real de la trampa por su zona (evita falsos bloqueos si faltan metadatos)
+    var ownerSide = c.setSide;
+    if (!ownerSide) {
+      if (Array.isArray(g.playerBack) && g.playerBack.indexOf(c) >= 0) ownerSide = 'player';
+      else if (Array.isArray(g.enemyBack) && g.enemyBack.indexOf(c) >= 0) ownerSide = 'enemy';
     }
 
-    // Chequeo estricto de setSide y setTurn:
-    // Una trampa NUNCA puede activarse en el mismo turno por el jugador que la colocó
-    if (c.setSide && c.setSide === currentSide) {
+    // Si es el turno del oponente respecto al dueño de la trampa, ¡SIEMPRE está lista para activarse!
+    if (ownerSide && ownerSide !== currentSide) {
+      return true;
+    }
+
+    // Una trampa NUNCA puede activarse en el mismo turno por el mismo jugador que la colocó
+    if (c._setThisTurn != null && Number(c._setThisTurn) === currentTurn) {
+      return false;
+    }
+    if (ownerSide && ownerSide === currentSide) {
       if (c.setTurn != null && Number(c.setTurn) === currentTurn) return false;
       if (c.readyTurn != null && currentTurn < Number(c.readyTurn)) return false;
     }
 
-    // Si no tiene setTurn ni readyTurn (cartas colocadas sin metadatos):
+    // Si no tiene setTurn ni readyTurn y pertenece al jugador activo actual:
     if (c.setTurn == null && c.readyTurn == null) {
-      c.setSide = c.setSide || currentSide;
+      c.setSide = ownerSide || currentSide;
       c.setTurn = currentTurn;
       c.readyTurn = currentTurn + 1;
       return false;
@@ -27441,17 +27444,12 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     // 2. Bottomless Trap Hole (Monstruos invocados con ATK >= 1500: ¡Destruye y Destierra!)
     var bthIdx = defBack.findIndex(function(c) {
       if (!c || !c.set || !isTrapReady(c)) return false;
-      var cv = (c.value || '').toUpperCase();
-      var cn = (c.name || '').toLowerCase().trim();
-      return cv === 'BOTTOMLESS_TRAP_HOLE' || cv === 'BOTTOMLESS' || cn === 'bottomless trap hole';
+      var cv = String(c.value || '').toUpperCase().trim();
+      var cn = String(c.name || '').toLowerCase().trim();
+      return cv === 'BOTTOMLESS_TRAP_HOLE' || cv === 'BOTTOMLESS' || cn === 'bottomless trap hole' || cn === 'agujero trampa sin fondo';
     });
     if (bthIdx >= 0 && sAtk >= 1500) {
       var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-      if (isEgyptianGod(sName)) {
-        if (typeof duelToast === 'function') duelToast('¡Bottomless Trap Hole falla! ¡Los Dioses Egipcios no caen en trampas!');
-        if (typeof log === 'function') log('¡Bottomless Trap Hole no puede atrapar al Dios Egipcio ' + sName + '!');
-        return false;
-      }
       var trapBTH = defBack[bthIdx];
       defBack[bthIdx] = null;
       defGrave.push(Object.assign({}, trapBTH, { set: false, faceUp: true }));
@@ -27476,19 +27474,22 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
 
     // 3. Trap Hole (Monstruos invocados con ATK >= 1000)
     var thIdx = defBack.findIndex(function(c) {
-      return c && c.set && isTrapReady(c) && (c.value === 'TRAP_HOLE' || c.name === 'Trap Hole');
+      if (!c || !c.set || !isTrapReady(c)) return false;
+      var cv = String(c.value || '').toUpperCase().trim();
+      var cn = String(c.name || '').toLowerCase().trim();
+      return cv === 'TRAP_HOLE' || cn === 'trap hole' || cn === 'agujero trampa';
     });
     if (thIdx >= 0 && sAtk >= 1000) {
       var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-      if (isEgyptianGod(sName)) {
-        if (typeof duelToast === 'function') duelToast('¡Trap Hole falla! ¡Los Dioses Egipcios no caen en trampas!');
-        if (typeof log === 'function') log('¡Trap Hole no puede atrapar al Dios Egipcio ' + sName + '!');
-        return false;
-      }
       var trapH = defBack[thIdx];
       defBack[thIdx] = null;
       defGrave.push(Object.assign({}, trapH, { set: false, faceUp: true }));
-      if (slotIndex != null) sumField[slotIndex] = null;
+      if (slotIndex != null && sumField[slotIndex] === summonedCard) sumField[slotIndex] = null;
+      else {
+        var fiTh = sumField.indexOf(summonedCard);
+        if (fiTh >= 0) sumField[fiTh] = null;
+        else if (slotIndex != null) sumField[slotIndex] = null;
+      }
       sumGrave.push(summonedCard);
       if (window.playDestroySound) window.playDestroySound();
       var labelTH = defendingSide === 'player' ? '¡Tu Trap Hole activado!' : '¡El rival activa Trap Hole!';
@@ -27500,91 +27501,95 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
 
     // 3. Acid Trap Hole ante Invocación
     var athIdx = defBack.findIndex(function(c) {
-      return c && c.set && isTrapReady(c) && (c.value === 'ACID_TRAP_HOLE' || c.name === 'Acid Trap Hole');
+      if (!c || !c.set || !isTrapReady(c)) return false;
+      var cv = String(c.value || '').toUpperCase().trim();
+      var cn = String(c.name || '').toLowerCase().trim();
+      return cv === 'ACID_TRAP_HOLE' || cn === 'acid trap hole' || cn === 'agujero trampa ácido' || cn === 'agujero trampa acido';
     });
     if (athIdx >= 0) {
       var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-      if (!isEgyptianGod(sName)) {
-        var trapATH = defBack[athIdx];
-        defBack[athIdx] = null;
-        defGrave.push(Object.assign({}, trapATH, { set: false, faceUp: true }));
-        if (slotIndex != null) sumField[slotIndex] = null;
-        sumGrave.push(summonedCard);
-        if (window.playDestroySound) window.playDestroySound();
-        var labelATH = defendingSide === 'player' ? '¡Tu Acid Trap Hole activado!' : '¡El rival activa Acid Trap Hole!';
-        if (typeof duelToast === 'function') duelToast(labelATH + ' ' + sName + ' fue disuelto en ácido y destruido.');
-        if (typeof log === 'function') log(labelATH + ' ' + sName + ' es destruido por Acid Trap Hole al ser invocado.');
-        if (typeof render === 'function') render();
-        return true;
-      }
+      var trapATH = defBack[athIdx];
+      defBack[athIdx] = null;
+      defGrave.push(Object.assign({}, trapATH, { set: false, faceUp: true }));
+      if (slotIndex != null) sumField[slotIndex] = null;
+      sumGrave.push(summonedCard);
+      if (window.playDestroySound) window.playDestroySound();
+      var labelATH = defendingSide === 'player' ? '¡Tu Acid Trap Hole activado!' : '¡El rival activa Acid Trap Hole!';
+      if (typeof duelToast === 'function') duelToast(labelATH + ' ' + sName + ' fue disuelto en ácido y destruido.');
+      if (typeof log === 'function') log(labelATH + ' ' + sName + ' es destruido por Acid Trap Hole al ser invocado.');
+      if (typeof render === 'function') render();
+      return true;
     }
 
     // 4. Eatgaboon ante Invocación (ATK <= 1000)
     if (sAtk <= 1000) {
       var eatIdx = defBack.findIndex(function(c) {
-        return c && c.set && isTrapReady(c) && (c.value === 'EATGABOON' || c.name === 'Eatgaboon');
+        if (!c || !c.set || !isTrapReady(c)) return false;
+        var cv = String(c.value || '').toUpperCase().trim();
+        var cn = String(c.name || '').toLowerCase().trim();
+        return cv === 'EATGABOON' || cn === 'eatgaboon';
       });
       if (eatIdx >= 0) {
         var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-        if (!isEgyptianGod(sName)) {
-          var trapEat = defBack[eatIdx];
-          defBack[eatIdx] = null;
-          defGrave.push(Object.assign({}, trapEat, { set: false, faceUp: true }));
-          if (slotIndex != null) sumField[slotIndex] = null;
-          sumGrave.push(summonedCard);
-          if (window.playDestroySound) window.playDestroySound();
-          var labelEat = defendingSide === 'player' ? '¡Tu Eatgaboon activado!' : '¡El rival activa Eatgaboon!';
-          if (typeof duelToast === 'function') duelToast(labelEat + ' ' + sName + ' (' + sAtk + ' ATK) fue devorado.');
-          if (typeof log === 'function') log(labelEat + ' ' + sName + ' es devorado por Eatgaboon al ser invocado.');
-          if (typeof render === 'function') render();
-          return true;
-        }
+        var trapEat = defBack[eatIdx];
+        defBack[eatIdx] = null;
+        defGrave.push(Object.assign({}, trapEat, { set: false, faceUp: true }));
+        if (slotIndex != null) sumField[slotIndex] = null;
+        sumGrave.push(summonedCard);
+        if (window.playDestroySound) window.playDestroySound();
+        var labelEat = defendingSide === 'player' ? '¡Tu Eatgaboon activado!' : '¡El rival activa Eatgaboon!';
+        if (typeof duelToast === 'function') duelToast(labelEat + ' ' + sName + ' (' + sAtk + ' ATK) fue devorado.');
+        if (typeof log === 'function') log(labelEat + ' ' + sName + ' es devorado por Eatgaboon al ser invocado.');
+        if (typeof render === 'function') render();
+        return true;
       }
     }
 
     // 5. Bear Trap ante Invocación (ATK <= 1500)
     if (sAtk <= 1500) {
       var bearIdx = defBack.findIndex(function(c) {
-        return c && c.set && isTrapReady(c) && (c.value === 'BEAR_TRAP' || c.name === 'Bear Trap');
+        if (!c || !c.set || !isTrapReady(c)) return false;
+        var cv = String(c.value || '').toUpperCase().trim();
+        var cn = String(c.name || '').toLowerCase().trim();
+        return cv === 'BEAR_TRAP' || cn === 'bear trap';
       });
       if (bearIdx >= 0) {
         var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-        if (!isEgyptianGod(sName)) {
-          var trapBear = defBack[bearIdx];
-          defBack[bearIdx] = null;
-          defGrave.push(Object.assign({}, trapBear, { set: false, faceUp: true }));
-          if (slotIndex != null) sumField[slotIndex] = null;
-          sumGrave.push(summonedCard);
-          if (window.playDestroySound) window.playDestroySound();
-          var labelBear = defendingSide === 'player' ? '¡Tu Bear Trap activada!' : '¡El rival activa Bear Trap!';
-          if (typeof duelToast === 'function') duelToast(labelBear + ' ' + sName + ' (' + sAtk + ' ATK) cayó en la trampa de oso.');
-          if (typeof log === 'function') log(labelBear + ' ' + sName + ' es atrapado y destruido por Bear Trap.');
-          if (typeof render === 'function') render();
-          return true;
-        }
+        var trapBear = defBack[bearIdx];
+        defBack[bearIdx] = null;
+        defGrave.push(Object.assign({}, trapBear, { set: false, faceUp: true }));
+        if (slotIndex != null) sumField[slotIndex] = null;
+        sumGrave.push(summonedCard);
+        if (window.playDestroySound) window.playDestroySound();
+        var labelBear = defendingSide === 'player' ? '¡Tu Bear Trap activada!' : '¡El rival activa Bear Trap!';
+        if (typeof duelToast === 'function') duelToast(labelBear + ' ' + sName + ' (' + sAtk + ' ATK) cayó en la trampa de oso.');
+        if (typeof log === 'function') log(labelBear + ' ' + sName + ' es atrapado y destruido por Bear Trap.');
+        if (typeof render === 'function') render();
+        return true;
       }
     }
 
     // 6. Invisible Wire ante Invocación (ATK <= 2000)
     if (sAtk <= 2000) {
       var wireIdx = defBack.findIndex(function(c) {
-        return c && c.set && isTrapReady(c) && (c.value === 'INVISIBLE_WIRE' || c.name === 'Invisible Wire');
+        if (!c || !c.set || !isTrapReady(c)) return false;
+        var cv = String(c.value || '').toUpperCase().trim();
+        var cn = String(c.name || '').toLowerCase().trim();
+        return cv === 'INVISIBLE_WIRE' || cn === 'invisible wire';
       });
       if (wireIdx >= 0) {
         var sName = summonedCard.name || summonedCard[0] || 'Monstruo';
-        if (!isEgyptianGod(sName)) {
-          var trapWire = defBack[wireIdx];
-          defBack[wireIdx] = null;
-          defGrave.push(Object.assign({}, trapWire, { set: false, faceUp: true }));
-          if (slotIndex != null) sumField[slotIndex] = null;
-          sumGrave.push(summonedCard);
-          if (window.playDestroySound) window.playDestroySound();
-          var labelWire = defendingSide === 'player' ? '¡Tu Invisible Wire activado!' : '¡El rival activa Invisible Wire!';
-          if (typeof duelToast === 'function') duelToast(labelWire + ' ' + sName + ' (' + sAtk + ' ATK) fue rebanado.');
-          if (typeof log === 'function') log(labelWire + ' ' + sName + ' es rebanado por Invisible Wire al ser invocado.');
-          if (typeof render === 'function') render();
-          return true;
-        }
+        var trapWire = defBack[wireIdx];
+        defBack[wireIdx] = null;
+        defGrave.push(Object.assign({}, trapWire, { set: false, faceUp: true }));
+        if (slotIndex != null) sumField[slotIndex] = null;
+        sumGrave.push(summonedCard);
+        if (window.playDestroySound) window.playDestroySound();
+        var labelWire = defendingSide === 'player' ? '¡Tu Invisible Wire activado!' : '¡El rival activa Invisible Wire!';
+        if (typeof duelToast === 'function') duelToast(labelWire + ' ' + sName + ' (' + sAtk + ' ATK) fue rebanado.');
+        if (typeof log === 'function') log(labelWire + ' ' + sName + ' es rebanado por Invisible Wire al ser invocado.');
+        if (typeof render === 'function') render();
+        return true;
       }
     }
 
@@ -27615,10 +27620,10 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     if (!game || game.turn !== 'enemy' || !Array.isArray(game.enemyHand)) return;
 
     var opp = (window.storyOpponent || window.lastDuelOpponent || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
-    var isGodBoss = (opp === 'marik' || opp === 'kaiba' || opp === 'seto' || opp === 'yugi');
+    var isGodBoss = false; // Sin privilegios injustos para jefes: todos requieren 3 tributos y son afectados por trampas
     var hand = game.enemyHand;
 
-    // A0. Invocación de Dios Egipcio SIN tributos para Yugi, Kaiba y Marik (3 tributos solo para el jugador)
+    // A0. Invocación de Dios Egipcio: requiere 3 tributos igual que el jugador
     if (isGodBoss) {
       var godIdx = hand.findIndex(function(c) { return c && isEgyptianGod(c.name || c[0]); });
       if (godIdx >= 0) {
@@ -27962,10 +27967,11 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       }
     }
 
-    // Trap Stun (Activar si el jugador tiene cartas colocadas en su fila trasera)
+    // Trap Stun (Activar solo si está SET, lista de turno anterior y el jugador tiene cartas colocadas)
     for (var b = 0; b < (game.enemyBack || []).length; b++) {
       var bCard = game.enemyBack[b];
-      if (bCard && (bCard.name === 'Trap Stun' || (bCard.value && bCard.value === 'TRAP_STUN'))) {
+      if (!bCard || !bCard.set || !isTrapReady(bCard)) continue;
+      if (bCard.name === 'Trap Stun' || (bCard.value && String(bCard.value).toUpperCase() === 'TRAP_STUN')) {
         var pHasBack = (game.playerBack || []).some(function(x) { return x && x.set; });
         if (pHasBack) {
           game.enemyBack[b] = null;
@@ -28366,7 +28372,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       var trapType = null;
       var trapDesc = '';
 
-      var valUpper = String(val || '').toUpperCase();
+      var valUpper = String(val || '').toUpperCase().trim();
       var normLower = String(name || '').toLowerCase().trim();
 
       if (valUpper === 'CRUSH_CARD_VIRUS' || normLower === 'crush card virus' || normLower === 'crush card') {
@@ -28380,40 +28386,40 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
           trapType = 'WABOKU';
           trapDesc = 'Tus monstruos y LP no reciben daño de batalla este turno.';
         }
-      } else if (val === 'MIRROR_FORCE' || name === 'Mirror Force') {
+      } else if (valUpper === 'MIRROR_FORCE' || normLower === 'mirror force' || normLower === 'fuerza de espejo') {
         trapType = 'MIRROR_FORCE';
         trapDesc = 'Destruye todos los monstruos rivales en modo de Ataque.';
-      } else if (val === 'SAKURETSU_ARMOR' || name === 'Sakuretsu Armor') {
+      } else if (valUpper === 'SAKURETSU_ARMOR' || normLower === 'sakuretsu armor' || normLower === 'armadura sakuretsu') {
         trapType = 'SAKURETSU_ARMOR';
         trapDesc = 'Destruye al atacante e interrumpe su combate.';
-      } else if (val === 'MAGIC_CYLINDER' || name === 'Magic Cylinder') {
+      } else if (valUpper === 'MAGIC_CYLINDER' || normLower === 'magic cylinder' || normLower === 'cilindro mágico' || normLower === 'cilindro magico') {
         trapType = 'MAGIC_CYLINDER';
         trapDesc = 'Niega el ataque y refleja el daño de ATK directamente al rival.';
-      } else if (val === 'WIDESPREAD_RUIN' || name === 'Widespread Ruin') {
+      } else if (valUpper === 'WIDESPREAD_RUIN' || normLower === 'widespread ruin' || normLower === 'ruina generalizada') {
         trapType = 'WIDESPREAD_RUIN';
         trapDesc = 'Destruye al monstruo rival en modo de Ataque con mayor ATK.';
-      } else if (val === 'EATGABOON' || name === 'Eatgaboon') {
+      } else if (valUpper === 'EATGABOON' || normLower === 'eatgaboon') {
         trapType = 'EATGABOON';
         trapDesc = 'Destruye al monstruo atacante si su ATK es 1000 o menor.';
-      } else if (val === 'BEAR_TRAP' || name === 'Bear Trap') {
+      } else if (valUpper === 'BEAR_TRAP' || normLower === 'bear trap') {
         trapType = 'BEAR_TRAP';
         trapDesc = 'Destruye al monstruo atacante si su ATK es 1500 o menor.';
-      } else if (val === 'INVISIBLE_WIRE' || name === 'Invisible Wire') {
+      } else if (valUpper === 'INVISIBLE_WIRE' || normLower === 'invisible wire') {
         trapType = 'INVISIBLE_WIRE';
         trapDesc = 'Destruye al monstruo atacante si su ATK es 2000 o menor.';
-      } else if (val === 'ACID_TRAP_HOLE' || name === 'Acid Trap Hole') {
+      } else if (valUpper === 'ACID_TRAP_HOLE' || normLower === 'acid trap hole' || normLower === 'agujero trampa ácido' || normLower === 'agujero trampa acido') {
         trapType = 'ACID_TRAP_HOLE';
         trapDesc = 'Disuelve y destruye de inmediato al monstruo atacante.';
-      } else if (val === 'GOBLIN_FAN' || name === 'Goblin Fan') {
+      } else if (valUpper === 'GOBLIN_FAN' || normLower === 'goblin fan') {
         trapType = 'GOBLIN_FAN';
         trapDesc = 'Niega el ataque enemigo y causa 500 LP de daño al rival.';
-      } else if (val === 'BAD_REACTION_TO_SIMOCHI' || name === 'Bad Reaction to Simochi') {
+      } else if (valUpper === 'BAD_REACTION_TO_SIMOCHI' || normLower === 'bad reaction to simochi') {
         trapType = 'BAD_REACTION_TO_SIMOCHI';
         trapDesc = 'Causa 1000 LP de daño al rival y debilita al atacante en 1000 ATK.';
-      } else if (val === 'REVERSE_TRAP' || name === 'Reverse Trap') {
+      } else if (valUpper === 'REVERSE_TRAP' || normLower === 'reverse trap') {
         trapType = 'REVERSE_TRAP';
         trapDesc = 'Invierte el combate otorgando +1000 ATK de sorpresa a tu defensa.';
-      } else if (val === 'FAKE_TRAP' || name === 'Fake Trap') {
+      } else if (valUpper === 'FAKE_TRAP' || normLower === 'fake trap') {
         trapType = 'FAKE_TRAP';
         trapDesc = 'Señuelo que absorbe y niega por completo el ataque enemigo.';
       }
@@ -28513,6 +28519,14 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   window.aiBattle = async function() {
     if (!game || game.turn !== 'enemy') return;
 
+    // Si hay un modal de Tributo Torrencial abierto, esperar la decisión del jugador antes de atacar
+    var torWaitGuard = 0;
+    while (typeof document !== 'undefined' && document.getElementById('fmrTorrentialPromptModal') && torWaitGuard < 500) {
+      await new Promise(function(r) { setTimeout(r, 120); });
+      torWaitGuard++;
+    }
+    if (!game || game.turn !== 'enemy' || game.duelOver) return;
+
     if (game.first === 'enemy' && game.firstTurn) {
       if (typeof log === 'function') log('El rival inició el duelo y no puede atacar en su primer turno.');
       return;
@@ -28575,7 +28589,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       if (!e) continue;
       if (e.attackedTurn === game.turnNo) continue;
 
-      var attackerIsGod = isEgyptianGod(e.name || e[0]);
+      var attackerIsGod = false; // Sin inmunidad de jefes a trampas: todas las trampas afectan a todos los monstruos rivales
       var currentEffectiveAtk = typeof effectiveAtk === 'function' ? effectiveAtk(e) : (e.atk || 0);
       var playerHasConcealing = (typeof getActiveConcealingSwords === 'function') ? !!getActiveConcealingSwords('player') : false;
 
@@ -28614,7 +28628,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
               for (var ek = 0; ek < (game.enemy || []).length; ek++) {
                 var em = game.enemy[ek];
                 if (em) {
-                  if (isEgyptianGod(em.name || em[0])) continue;
                   game.enemyGrave.push(em);
                   game.enemy[ek] = null;
                   eDestroyed++;
@@ -28625,19 +28638,14 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
               if (typeof window.showTrap114 === 'function') window.showTrap114('Crush Card Virus', 'Destruye ' + eDestroyed + ' monstruos en el campo rival.');
               duelToast('¡Crush Card Virus activado! Destruye ' + eDestroyed + ' monstruo(s) rivales.');
               if (typeof log === 'function') log('¡Crush Card Virus! Destruye todos los monstruos en el campo rival (' + eDestroyed + ').');
-              if (!attackerIsGod) continue;
+              continue;
             } else if (chosenTrap.type === 'NEGATE_ATTACK') {
-              if (attackerIsGod) {
-                duelToast('¡Negate Attack falla contra Dios Egipcio!');
-                if (typeof log === 'function') log('¡Negate Attack no puede detener al Dios Egipcio ' + (e.name || 'Dios') + '!');
-              } else {
-                (game.enemy || []).forEach(function(x) { if (x) x.attackedTurn = game.turnNo; });
-                if (typeof window.showTrap114 === 'function') window.showTrap114('Negate Attack', '¡Ataque negado y Battle Phase rival terminada!');
-                if (typeof render === 'function') render();
-                duelToast('¡Negate Attack activado! Ataque negado y Battle Phase rival terminada.');
-                if (typeof log === 'function') log('¡Negate Attack! Niega el ataque y termina la Battle Phase.');
-                return;
-              }
+              (game.enemy || []).forEach(function(x) { if (x) x.attackedTurn = game.turnNo; });
+              if (typeof window.showTrap114 === 'function') window.showTrap114('Negate Attack', '¡Ataque negado y Battle Phase rival terminada!');
+              if (typeof render === 'function') render();
+              duelToast('¡Negate Attack activado! Ataque negado y Battle Phase rival terminada.');
+              if (typeof log === 'function') log('¡Negate Attack! Niega el ataque y termina la Battle Phase.');
+              return;
             } else if (chosenTrap.type === 'WABOKU') {
               game._wabokuActiveThisTurn = true;
               game._wabokuActiveTurn = game.turnNo;
@@ -28650,7 +28658,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
               var destroyedCount = 0;
               for (var k = 0; k < (game.enemy || []).length; k++) {
                 if (game.enemy[k] && (game.enemy[k].pos !== 'DEF' || game.enemy[k].kind === 'LINK')) {
-                  if (isEgyptianGod(game.enemy[k].name || game.enemy[k][0])) continue;
                   game.enemyGrave.push(game.enemy[k]);
                   game.enemy[k] = null;
                   destroyedCount++;
@@ -28660,38 +28667,29 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
               if (typeof render === 'function') render();
               duelToast('¡Mirror Force destruyó ' + destroyedCount + ' monstruo(s) atacantes!');
               if (typeof log === 'function') log('¡Mirror Force! Destruye ' + destroyedCount + ' monstruos atacantes del rival.');
-              if (!attackerIsGod && !game.enemy[ei]) continue;
+              if (!game.enemy[ei]) continue;
             } else if (chosenTrap.type === 'SAKURETSU_ARMOR') {
-              if (attackerIsGod) {
-                duelToast('¡Sakuretsu Armor falla contra Dios Egipcio!');
-              } else {
-                game.enemy[ei] = null;
-                game.enemyGrave.push(e);
-                e.attackedTurn = game.turnNo;
-                if (window.playDestroySound) window.playDestroySound();
-                if (typeof render === 'function') render();
-                duelToast('¡Sakuretsu Armor destruyó a ' + (e.name || 'el atacante') + '!');
-                if (typeof log === 'function') log('¡Sakuretsu Armor! Destruye al atacante ' + (e.name || 'el atacante') + '. Tu monstruo y LP quedan a salvo.');
-                continue;
-              }
+              game.enemy[ei] = null;
+              game.enemyGrave.push(e);
+              e.attackedTurn = game.turnNo;
+              if (window.playDestroySound) window.playDestroySound();
+              if (typeof render === 'function') render();
+              duelToast('¡Sakuretsu Armor destruyó a ' + (e.name || 'el atacante') + '!');
+              if (typeof log === 'function') log('¡Sakuretsu Armor! Destruye al atacante ' + (e.name || 'el atacante') + '. Tu monstruo y LP quedan a salvo.');
+              continue;
             } else if (chosenTrap.type === 'MAGIC_CYLINDER') {
-              if (attackerIsGod) {
-                duelToast('¡Magic Cylinder falla contra Dios Egipcio!');
-              } else {
-                var dmgCyl = Number(currentEffectiveAtk || 0);
-                game.elp = Math.max(0, game.elp - dmgCyl);
-                e.attackedTurn = game.turnNo;
-                if (typeof render === 'function') render();
-                duelToast('¡Magic Cylinder! Ataque negado y ' + dmgCyl + ' de daño al rival.');
-                if (typeof log === 'function') log('¡Magic Cylinder! Ataque negado y refleja ' + dmgCyl + ' LP de daño al rival.');
-                continue;
-              }
+              var dmgCyl = Number(currentEffectiveAtk || 0);
+              game.elp = Math.max(0, game.elp - dmgCyl);
+              e.attackedTurn = game.turnNo;
+              if (typeof render === 'function') render();
+              duelToast('¡Magic Cylinder! Ataque negado y ' + dmgCyl + ' de daño al rival.');
+              if (typeof log === 'function') log('¡Magic Cylinder! Ataque negado y refleja ' + dmgCyl + ' LP de daño al rival.');
+              continue;
             } else if (chosenTrap.type === 'WIDESPREAD_RUIN') {
               var highAtk = -1, highIdx = -1;
               for (var wk = 0; wk < (game.enemy || []).length; wk++) {
                 var wem = game.enemy[wk];
                 if (wem && (wem.pos !== 'DEF' || wem.kind === 'LINK')) {
-                  if (isEgyptianGod(wem.name || wem[0])) continue;
                   var curAtk = typeof effectiveAtk === 'function' ? effectiveAtk(wem) : (wem.atk || 0);
                   if (curAtk > highAtk) {
                     highAtk = curAtk;
@@ -28940,7 +28938,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             for (var ek = 0; ek < (game.enemy || []).length; ek++) {
               var em = game.enemy[ek];
               if (em) {
-                if (isEgyptianGod(em.name || em[0])) continue;
                 game.enemyGrave.push(em);
                 game.enemy[ek] = null;
                 eDestroyed++;
@@ -28951,19 +28948,14 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             if (typeof window.showTrap114 === 'function') window.showTrap114('Crush Card Virus', 'Destruye ' + eDestroyed + ' monstruos en el campo rival.');
             duelToast('¡Crush Card Virus activado! Destruye ' + eDestroyed + ' monstruo(s) rivales.');
             if (typeof log === 'function') log('¡Crush Card Virus! Destruye todos los monstruos en el campo rival (' + eDestroyed + ').');
-            if (!attackerIsGod) continue;
+            continue;
           } else if (chosenTrap.type === 'NEGATE_ATTACK') {
-            if (attackerIsGod) {
-              duelToast('¡Negate Attack falla contra Dios Egipcio!');
-              if (typeof log === 'function') log('¡Negate Attack no puede detener al Dios Egipcio ' + (e.name || 'Dios') + '!');
-            } else {
-              (game.enemy || []).forEach(function(x) { if (x) x.attackedTurn = game.turnNo; });
-              if (typeof window.showTrap114 === 'function') window.showTrap114('Negate Attack', '¡Ataque negado y Battle Phase rival terminada!');
-              if (typeof render === 'function') render();
-              duelToast('¡Negate Attack activado! Ataque negado y Battle Phase rival terminada.');
-              if (typeof log === 'function') log('¡Negate Attack! Niega el ataque y termina la Battle Phase.');
-              return;
-            }
+            (game.enemy || []).forEach(function(x) { if (x) x.attackedTurn = game.turnNo; });
+            if (typeof window.showTrap114 === 'function') window.showTrap114('Negate Attack', '¡Ataque negado y Battle Phase rival terminada!');
+            if (typeof render === 'function') render();
+            duelToast('¡Negate Attack activado! Ataque negado y Battle Phase rival terminada.');
+            if (typeof log === 'function') log('¡Negate Attack! Niega el ataque y termina la Battle Phase.');
+            return;
           } else if (chosenTrap.type === 'WABOKU') {
             game._wabokuActiveThisTurn = true;
             game._wabokuActiveTurn = game.turnNo;
@@ -28976,7 +28968,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             var destroyedCount = 0;
             for (var k = 0; k < (game.enemy || []).length; k++) {
               if (game.enemy[k] && (game.enemy[k].pos !== 'DEF' || game.enemy[k].kind === 'LINK')) {
-                if (isEgyptianGod(game.enemy[k].name || game.enemy[k][0])) continue;
                 game.enemyGrave.push(game.enemy[k]);
                 game.enemy[k] = null;
                 destroyedCount++;
@@ -28986,38 +28977,29 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             if (typeof render === 'function') render();
             duelToast('¡Mirror Force destruyó ' + destroyedCount + ' monstruo(s) atacantes!');
             if (typeof log === 'function') log('¡Mirror Force! Destruye ' + destroyedCount + ' monstruos atacantes del rival.');
-            if (!attackerIsGod && !game.enemy[ei]) continue;
+            if (!game.enemy[ei]) continue;
           } else if (chosenTrap.type === 'SAKURETSU_ARMOR') {
-            if (attackerIsGod) {
-              duelToast('¡Sakuretsu Armor falla contra Dios Egipcio!');
-            } else {
-              game.enemy[ei] = null;
-              game.enemyGrave.push(e);
-              e.attackedTurn = game.turnNo;
-              if (window.playDestroySound) window.playDestroySound();
-              if (typeof render === 'function') render();
-              duelToast('¡Sakuretsu Armor destruyó a ' + (e.name || 'el atacante') + '!');
-              if (typeof log === 'function') log('¡Sakuretsu Armor! Destruye al atacante ' + (e.name || 'el atacante') + '. Tu monstruo y LP quedan a salvo.');
-              continue;
-            }
+            game.enemy[ei] = null;
+            game.enemyGrave.push(e);
+            e.attackedTurn = game.turnNo;
+            if (window.playDestroySound) window.playDestroySound();
+            if (typeof render === 'function') render();
+            duelToast('¡Sakuretsu Armor destruyó a ' + (e.name || 'el atacante') + '!');
+            if (typeof log === 'function') log('¡Sakuretsu Armor! Destruye al atacante ' + (e.name || 'el atacante') + '. Tu monstruo y LP quedan a salvo.');
+            continue;
           } else if (chosenTrap.type === 'MAGIC_CYLINDER') {
-            if (attackerIsGod) {
-              duelToast('¡Magic Cylinder falla contra Dios Egipcio!');
-            } else {
-              var dmgCyl = Number(currentEffectiveAtk || 0);
-              game.elp = Math.max(0, game.elp - dmgCyl);
-              e.attackedTurn = game.turnNo;
-              if (typeof render === 'function') render();
-              duelToast('¡Magic Cylinder! Ataque negado y ' + dmgCyl + ' de daño al rival.');
-              if (typeof log === 'function') log('¡Magic Cylinder! Ataque negado y refleja ' + dmgCyl + ' LP de daño al rival.');
-              continue;
-            }
+            var dmgCyl = Number(currentEffectiveAtk || 0);
+            game.elp = Math.max(0, game.elp - dmgCyl);
+            e.attackedTurn = game.turnNo;
+            if (typeof render === 'function') render();
+            duelToast('¡Magic Cylinder! Ataque negado y ' + dmgCyl + ' de daño al rival.');
+            if (typeof log === 'function') log('¡Magic Cylinder! Ataque negado y refleja ' + dmgCyl + ' LP de daño al rival.');
+            continue;
           } else if (chosenTrap.type === 'WIDESPREAD_RUIN') {
             var highAtk = -1, highIdx = -1;
             for (var wk = 0; wk < (game.enemy || []).length; wk++) {
               var wem = game.enemy[wk];
               if (wem && (wem.pos !== 'DEF' || wem.kind === 'LINK')) {
-                if (isEgyptianGod(wem.name || wem[0])) continue;
                 var curAtk = typeof effectiveAtk === 'function' ? effectiveAtk(wem) : (wem.atk || 0);
                 if (curAtk > highAtk) {
                   highAtk = curAtk;
@@ -29823,55 +29805,9 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     return false;
   };
 
-  // 6.5 Universal Spell/Trap Immunity Guard for Egyptian Gods
-  // (Cannot be destroyed, cannot be negated, cannot be removed by Spells or Traps; only by battle!)
+  // 6.5 Sin inmunidad especial para jefes: todas las Magias y Trampas afectan de forma justa a todos los monstruos
   function safeguardEgyptianGods(fn) {
-    if (typeof game === 'undefined' || !game) return fn ? fn() : undefined;
-    var pGods = [];
-    (game.field || []).forEach(function(m, i) {
-      if (m && isEgyptianGod(m.name || m[0])) pGods.push({ idx: i, card: m });
-    });
-    var eGods = [];
-    (game.enemy || []).forEach(function(m, i) {
-      if (m && isEgyptianGod(m.name || m[0])) eGods.push({ idx: i, card: m });
-    });
-
-    var res;
-    try {
-      if (fn) res = fn();
-    } catch(err) {
-      console.error('Error during ST activation:', err);
-    }
-
-    var restored = false;
-    pGods.forEach(function(g) {
-      if (game.field[g.idx] !== g.card) {
-        game.field[g.idx] = g.card;
-        if (Array.isArray(game.grave)) {
-          var gi = game.grave.lastIndexOf(g.card);
-          if (gi >= 0) game.grave.splice(gi, 1);
-        }
-        restored = true;
-      }
-    });
-    eGods.forEach(function(g) {
-      if (game.enemy[g.idx] !== g.card) {
-        game.enemy[g.idx] = g.card;
-        if (Array.isArray(game.enemyGrave)) {
-          var gi = game.enemyGrave.lastIndexOf(g.card);
-          if (gi >= 0) game.enemyGrave.splice(gi, 1);
-        }
-        restored = true;
-      }
-    });
-
-    if (restored) {
-      duelToast('¡Los Dioses Egipcios son inmunes a la destrucción de Magias y Trampas!');
-      if (typeof log === 'function') log('¡El poder divino es supremo! Los Dioses Egipcios no pueden ser destruidos ni negados por Magias o Trampas (solo por batalla).');
-      if (typeof render === 'function') render();
-    }
-
-    return res;
+    return fn ? fn() : undefined;
   }
 
   // REGLA OFICIAL DE DUELO: Restricción de activación de Magias en Fase de Batalla (BP)
@@ -31639,272 +31575,10 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       else if (typeof window.duelToast === 'function') window.duelToast(msg);
     }
 
-    // JUGADAS Y EFECTOS DE LA IA EN MUNDO 4 (ZEXAL)
+    // JUGADAS Y EFECTOS JUSTOS DE LA IA EN MUNDO 4 (ZEXAL)
+    // Sin privilegios injustos: los jefes (Vector, Mizar, Yuma, Rio, etc.) deben invocar sus materiales desde la mano/campo
+    // igual que el jugador, sin conjurar Xyz, equipos ni trampas de la nada, y SIEMPRE activan las trampas del jugador.
     if (isZexal) {
-      // 1. GARANTIZAR INVOCACIÓN XYZ EN PRIMER TURNO (O SI AÚN NO CONTROLA UN XYZ)
-      // Especialmente reforzado para Rio Kastle y todos los duelistas de Zexal
-      var enemyHasXyz = (game.enemy || []).some(function(m) {
-        return m && (m.kind === 'XYZ' || (window.isFieldMonsterXyz && window.isFieldMonsterXyz(m)));
-      });
-
-      if (!enemyHasXyz) {
-        var targetXyzIdx = -1;
-        if (Array.isArray(game.enemyExtra) && game.enemyExtra.length > 0) {
-          if (opp === 'rio') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('zerofyne') || n.includes('ice beast');
-            });
-          } else if (opp === 'kite') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('galaxy') || n.includes('paladynamo');
-            });
-          } else if (opp === 'trey') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('machu') || n.includes('chronomaly');
-            });
-          } else if (opp === 'quattro') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('grinder') || n.includes('gimmick');
-            });
-          } else if (opp === 'mizar') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('tachyon') || n.includes('galaxy');
-            });
-          } else if (opp === 'vector') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('beetle') || n.includes('masquerade');
-            });
-          } else if (opp === 'yuma' || opp === 'astral') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('utopia');
-            });
-          } else if (opp === 'shark') {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              var n = (xc && (xc.name || xc[0] || '')).toLowerCase();
-              return n.includes('shark drake') || n.includes('black ray') || n.includes('aero shark');
-            });
-          }
-
-          if (targetXyzIdx < 0) {
-            targetXyzIdx = game.enemyExtra.findIndex(function(xc) {
-              return xc && (xc.kind === 'XYZ' || (window.isXyzCard && window.isXyzCard(xc.name || xc)));
-            });
-          }
-          if (targetXyzIdx < 0 && game.enemyExtra.length > 0) targetXyzIdx = 0;
-        }
-
-        var targetXyz = null;
-        if (targetXyzIdx >= 0 && Array.isArray(game.enemyExtra)) {
-          targetXyz = game.enemyExtra.splice(targetXyzIdx, 1)[0];
-        } else {
-          var fallbackBoss = (opp === 'rio' ? 'Ice Beast Zerofyne' : (opp === 'kite' ? 'Galaxy-Eyes Photon Dragon' : 'Number 39: Utopia'));
-          targetXyz = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(fallbackBoss) : null) || { name: fallbackBoss, rank: 4, atk: 2000, def: 2200, kind: 'XYZ', frameType: 'xyz' };
-        }
-
-        if (targetXyz) {
-          var targetRank = Number(targetXyz.rank || targetXyz.level || targetXyz[1] || 4);
-          if (targetRank <= 0) targetRank = 4;
-
-          // Recolectar 2 materiales de Nivel = targetRank
-          var mats = [];
-
-          // A. Primero buscar monstruos en campo de ese nivel
-          for (var ei = 0; ei < (game.enemy || []).length; ei++) {
-            var em = game.enemy[ei];
-            if (em && !em.faceDown && !(window.isFieldMonsterXyz && window.isFieldMonsterXyz(em))) {
-              var elvl = Number(em.level || em[1] || 0);
-              if (elvl === targetRank) {
-                mats.push(em);
-                game.enemy[ei] = null;
-                if (mats.length === 2) break;
-              }
-            }
-          }
-
-          // B. Si falta, buscar de la mano
-          while (mats.length < 2 && Array.isArray(game.enemyHand) && game.enemyHand.length > 0) {
-            var hIdx = game.enemyHand.findIndex(function(c) {
-              if (!c || isST(c)) return false;
-              var lvl = Number(c.level || c[1] || 0);
-              if (lvl === 0 && typeof window.resolveGameCard === 'function') {
-                var rc = window.resolveGameCard(c);
-                if (rc) lvl = Number(rc.level || rc.rank || 0);
-              }
-              return lvl === targetRank;
-            });
-            if (hIdx >= 0) {
-              var hMat = game.enemyHand.splice(hIdx, 1)[0];
-              var hMatMon = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(hMat) : null) || Object.assign({}, hMat);
-              mats.push(hMatMon || hMat);
-            } else {
-              break;
-            }
-          }
-
-          // C. Si aún falta, buscar del Deck
-          while (mats.length < 2 && Array.isArray(game.enemyDeck) && game.enemyDeck.length > 0) {
-            var dIdx = game.enemyDeck.findIndex(function(c) {
-              if (!c || isST(c)) return false;
-              var lvl = Number(c.level || c[1] || 0);
-              if (lvl === 0 && typeof window.resolveGameCard === 'function') {
-                var rc = window.resolveGameCard(c);
-                if (rc) lvl = Number(rc.level || rc.rank || 0);
-              }
-              return lvl === targetRank;
-            });
-            if (dIdx >= 0) {
-              var dMat = game.enemyDeck.splice(dIdx, 1)[0];
-              var dMatMon = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(dMat) : null) || Object.assign({}, dMat);
-              mats.push(dMatMon || dMat);
-            } else {
-              break;
-            }
-          }
-
-          // D. Fallback temático garantizado
-          while (mats.length < 2) {
-            var fName = 'Goblindbergh';
-            if (opp === 'rio') {
-              fName = (mats.length === 0 ? 'Blizzard Thunderbird' : 'Aurora Wing');
-            } else if (targetRank === 8) {
-              fName = 'Parsec, the Interstellar Dragon';
-            } else if (targetRank === 3) {
-              fName = 'Tin Goldfish';
-            }
-            var fMat = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(fName) : null) || { name: fName, level: targetRank, atk: 1400, def: 1200 };
-            mats.push(fMat);
-          }
-
-          // Invocar el Monstruo XYZ al campo rival
-          var fSlotXyz = (game.enemy || []).findIndex(function(x) { return !x; });
-          if (fSlotXyz < 0) fSlotXyz = 0;
-
-          var scXyz = Object.assign({}, targetXyz);
-          scXyz.pos = 'ATK';
-          scXyz.faceUp = true;
-          scXyz.kind = 'XYZ';
-          scXyz.frameType = 'xyz';
-          delete scXyz.level;
-          scXyz.rank = targetRank;
-          scXyz.overlayUnits = 2;
-          scXyz.materials = [mats[0], mats[1]];
-          scXyz.summonedTurn = game.turnNo;
-          scXyz._equipToken109 = 'EQM109-' + Date.now() + '-' + Math.random();
-          game.enemy[fSlotXyz] = scXyz;
-
-          if (typeof window.playSummonSound === 'function') window.playSummonSound();
-          var oppName = (opp || 'El rival').toUpperCase();
-          var mat1Name = (mats[0] && (mats[0].name || mats[0][0])) || 'Material 1';
-          var mat2Name = (mats[1] && (mats[1].name || mats[1][0])) || 'Material 2';
-          safeDuelToast('🌌 ¡INVOCACIÓN XYZ RIVAL! ' + oppName + ' invoca a ' + (scXyz.name || 'Monstruo Xyz') + '!');
-          if (typeof log === 'function') {
-            log('🌌 ¡INVOCACIÓN XYZ RIVAL! ' + oppName + ' sobrepone a ' + mat1Name + ' y ' + mat2Name + ' (Nivel ' + targetRank + ') e Invoca por Xyz a ' + (scXyz.name || 'Monstruo Xyz') + ' (Rango ' + targetRank + ', ' + scXyz.atk + ' ATK)!');
-          }
-
-          // Verificar si el jugador tiene una trampa ante invocación (Bottomless Trap Hole, Torrential Tribute, Trap Hole)
-          if (typeof window.checkSummonTraps === 'function') {
-            var bTrapFired = window.checkSummonTraps(scXyz, 'enemy', fSlotXyz);
-            if (bTrapFired) {
-              if (typeof render === 'function') render();
-              return;
-            }
-          }
-
-          // 1. AUTO-EQUIPAR CARTA DE EQUIPO PARA HACERLO FUERTE (Xyz Unit)
-          var equipCard = null;
-          if (Array.isArray(game.enemyHand)) {
-            var uHandIdx = game.enemyHand.findIndex(function(c) {
-              return c && ((c.name || '').includes('Xyz Unit') || (c.value && c.value === 'XYZ_UNIT') || c.kind === 'EQUIP');
-            });
-            if (uHandIdx >= 0) equipCard = game.enemyHand.splice(uHandIdx, 1)[0];
-          }
-          if (!equipCard && Array.isArray(game.enemyDeck)) {
-            var uDeckIdx = game.enemyDeck.findIndex(function(c) {
-              return c && ((c.name || '').includes('Xyz Unit') || (c.value && c.value === 'XYZ_UNIT') || c.kind === 'EQUIP');
-            });
-            if (uDeckIdx >= 0) equipCard = game.enemyDeck.splice(uDeckIdx, 1)[0];
-          }
-          if (!equipCard) {
-            equipCard = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard('Xyz Unit') : null) || { name: 'Xyz Unit', kind: 'EQUIP', value: 'XYZ_UNIT' };
-          }
-
-          if (equipCard) {
-            var resolvedEq = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(equipCard) : null) || equipCard;
-            var bSlot = (game.enemyBack || []).findIndex(function(x) { return !x; });
-            var uBoost = targetRank * 200;
-            if (uBoost <= 0) uBoost = 800;
-            scXyz.equip = (scXyz.equip || 0) + uBoost;
-            scXyz._handEquipAtk = (scXyz._handEquipAtk || 0) + uBoost;
-            scXyz._appliedAtk109 = (scXyz._appliedAtk109 || 0) + uBoost;
-            if (!scXyz.equippedCards) scXyz.equippedCards = [];
-            scXyz.equippedCards.push(resolvedEq.name || 'Xyz Unit');
-            if (bSlot >= 0) {
-              game.enemyBack[bSlot] = Object.assign({}, resolvedEq, {
-                kind: 'EQUIP', set: false, faceUp: true,
-                equipToken109: scXyz._equipToken109,
-                _targetMonster: scXyz,
-                _appliedAtk109: uBoost
-              });
-            } else {
-              game.enemyGrave = game.enemyGrave || [];
-              game.enemyGrave.push(Object.assign({}, resolvedEq, { faceUp: true }));
-            }
-            safeDuelToast('⚔️ ¡' + oppName + ' activa ' + (resolvedEq.name || 'Xyz Unit') + ' en ' + (scXyz.name || 'Xyz') + '! (+' + uBoost + ' ATK)');
-            if (typeof log === 'function') log('¡' + oppName + ' equipa ' + (resolvedEq.name || 'Xyz Unit') + ' a ' + (scXyz.name || 'Xyz') + ' (+ ' + uBoost + ' ATK)!');
-          }
-
-          // 2. COLOCAR 1 TRAMPA DEFENSIVA EN EL CAMPO PARA PROTEGERSE
-          var trapSlot = (game.enemyBack || []).findIndex(function(x) { return !x; });
-          if (trapSlot >= 0) {
-            var defTrap = null;
-            var trapNames = ['Torrential Tribute', 'Mirror Force', 'Magic Cylinder', 'Xyz Block', 'Bottomless Trap Hole'];
-            if (Array.isArray(game.enemyHand)) {
-              var tHandIdx = game.enemyHand.findIndex(function(c) {
-                if (!c) return false;
-                var cn = c.name || c[0] || '';
-                return c.kind === 'TRAP' || trapNames.some(function(tn) { return cn.toLowerCase().includes(tn.toLowerCase()); });
-              });
-              if (tHandIdx >= 0) defTrap = game.enemyHand.splice(tHandIdx, 1)[0];
-            }
-            if (!defTrap && Array.isArray(game.enemyDeck)) {
-              var tDeckIdx = game.enemyDeck.findIndex(function(c) {
-                if (!c) return false;
-                var cn = c.name || c[0] || '';
-                return c.kind === 'TRAP' || trapNames.some(function(tn) { return cn.toLowerCase().includes(tn.toLowerCase()); });
-              });
-              if (tDeckIdx >= 0) defTrap = game.enemyDeck.splice(tDeckIdx, 1)[0];
-            }
-            if (!defTrap) {
-              var trapName = (opp === 'rio' ? 'Torrential Tribute' : 'Mirror Force');
-              defTrap = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(trapName) : null) || { name: trapName, kind: 'TRAP', value: trapName.toUpperCase().replace(/\s+/g, '_') };
-            }
-            if (defTrap) {
-              var resolvedTrap = (typeof window.resolveGameCard === 'function' ? window.resolveGameCard(defTrap) : null) || defTrap;
-              game.enemyBack[trapSlot] = Object.assign({}, resolvedTrap, {
-                kind: 'TRAP',
-                set: true,
-                faceUp: false,
-                setSide: 'enemy',
-                setTurn: game.turnNo || 1,
-                readyTurn: (game.turnNo || 1) + 1
-              });
-              safeDuelToast('🛡️ ' + oppName + ' coloca 1 carta trampa boca abajo para defenderse.');
-              if (typeof log === 'function') log('¡' + oppName + ' coloca una carta boca abajo en su zona de Magia y Trampa!');
-            }
-          }
-
-          if (typeof render === 'function') render();
-          return;
-        }
-      }
-
       if (Array.isArray(game.enemyHand) && game.enemyHand.length > 0) {
         // a) Kagetokage de la IA si controla un monstruo Nivel 4
         var hasLv4Enemy = (game.enemy || []).some(function(m) {
@@ -31928,6 +31602,8 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
           game.enemy[fSlotKAI] = kmAI;
           if (typeof log === 'function') log('🦎 [Efecto Rival] ¡Kagetokage es Invocado de Modo Especial desde la mano enemiga en Posición de Defensa!');
           if (typeof duelToast === 'function') duelToast('¡Efecto Rival! Kagetokage invocado');
+          if (typeof render === 'function') render();
+          if (typeof window.checkSummonTraps === 'function') window.checkSummonTraps(kmAI, 'enemy', fSlotKAI);
         }
 
         // b) Goblindbergh de la IA si está en campo y tiene Nivel <= 4 en mano
@@ -31936,6 +31612,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         });
         if (gobIdx >= 0) {
           var spIdxAI = game.enemyHand.findIndex(function(c) {
+            if (!c || isST(c)) return false;
             var clvl = Number(c.level || c[1] || 0);
             return clvl > 0 && clvl <= 4;
           });
@@ -31948,8 +31625,10 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             spmAI.faceUp = true;
             spmAI.summonedTurn = game.turnNo;
             game.enemy[fSlotGAI] = spmAI;
-            game.enemy[gobIdx].pos = 'DEF';
+            if (game.enemy[gobIdx]) game.enemy[gobIdx].pos = 'DEF';
             if (typeof log === 'function') log('🛩️ [Efecto Rival] ¡Goblindbergh invoca de Modo Especial a ' + (spmAI.name || spmAI[0]) + ' desde la mano!');
+            if (typeof render === 'function') render();
+            if (typeof window.checkSummonTraps === 'function') window.checkSummonTraps(spmAI, 'enemy', fSlotGAI);
           }
         }
 
@@ -31959,6 +31638,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         });
         if (tinIdx >= 0) {
           var spIdx4AI = game.enemyHand.findIndex(function(c) {
+            if (!c || isST(c)) return false;
             return Number(c.level || c[1] || 0) === 4;
           });
           var fSlotTAI = (game.enemy || []).findIndex(function(x) { return !x; });
@@ -31971,12 +31651,14 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             spm4AI.summonedTurn = game.turnNo;
             game.enemy[fSlotTAI] = spm4AI;
             if (typeof log === 'function') log('🐟 [Efecto Rival] ¡Tin Goldfish invoca de Modo Especial a ' + (spm4AI.name || spm4AI[0]) + ' desde la mano!');
+            if (typeof render === 'function') render();
+            if (typeof window.checkSummonTraps === 'function') window.checkSummonTraps(spm4AI, 'enemy', fSlotTAI);
           }
         }
       }
 
-      // 2. Invocación Xyz de la IA desde el Extra Deck si controla 2 monstruos con el mismo Nivel
-      if (Array.isArray(game.enemyExtra) && game.enemyExtra.length > 0) {
+      // 2. Invocación Xyz justa de la IA desde el Extra Deck si controla 2 monstruos con el mismo Nivel en campo (máx 1 por turno)
+      if (game._aiXyzSummonedTurn !== game.turnNo && Array.isArray(game.enemyExtra) && game.enemyExtra.length > 0) {
         var eFieldMons = [];
         (game.enemy || []).forEach(function(c, idx) {
           if (c && !c.faceDown && !c.faceDownSet103 && !(window.isFieldMonsterXyz && window.isFieldMonsterXyz(c))) {
@@ -32018,17 +31700,22 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             scXyz.pos = 'ATK';
             scXyz.faceUp = true;
             scXyz.kind = 'XYZ';
+            scXyz.frameType = 'xyz';
             delete scXyz.level;
             scXyz.rank = targetRank;
             scXyz.overlayUnits = 2;
             scXyz.materials = [mat1, mat2];
             scXyz.summonedTurn = game.turnNo;
             game.enemy[fSlotX] = scXyz;
+            game._aiXyzSummonedTurn = game.turnNo;
 
             if (window.playSummonSound) window.playSummonSound();
             if (typeof log === 'function') log('¡INVOCACIÓN XYZ RIVAL! 🌌 El rival invoca a ' + (scXyz.name || 'Monstruo Xyz') + ' (Rango ' + targetRank + ') sobreponiendo a ' + (mat1.name || mat1[0]) + ' y ' + (mat2.name || mat2[0]) + '!');
             if (typeof duelToast === 'function') duelToast('¡Invocación Xyz Rival! ' + (scXyz.name || ''));
             if (typeof render === 'function') render();
+            if (typeof window.checkSummonTraps === 'function') {
+              window.checkSummonTraps(scXyz, 'enemy', fSlotX);
+            }
             return;
           }
         }
@@ -32289,6 +31976,8 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
               if (window.playViolinClick) window.playViolinClick();
               if (typeof log === 'function') log('🔥 ¡DOBLE AFINACIÓN RIVAL! Jack sincroniza con 2 Cantantes a ' + scDT.name + ' (4500 ATK).');
               duelToast('🔥 ¡DOBLE AFINACIÓN: ' + scDT.name.toUpperCase() + '!');
+              if (typeof render === 'function') render();
+              if (typeof window.checkSummonTraps === 'function' && window.checkSummonTraps(scDT, 'enemy', freeSlot)) return;
               triggerAISynchroEffects(scDT);
               if (typeof render === 'function') render();
               return;
@@ -32335,6 +32024,8 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
             if (window.playViolinClick) window.playViolinClick();
             if (typeof log === 'function') log('¡Sincronía Rival! ⚡ El rival sincroniza a ' + sc.name + ' (Nivel ' + sc.level + ' / ' + (sc.atk || 0) + ' ATK).');
             duelToast('¡Sincronía Rival! ' + sc.name);
+            if (typeof render === 'function') render();
+            if (typeof window.checkSummonTraps === 'function' && window.checkSummonTraps(sc, 'enemy', freeSlot)) return;
 
             triggerAISynchroEffects(sc);
             if (typeof render === 'function') render();
@@ -32370,6 +32061,8 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
                 if (window.playViolinClick) window.playViolinClick();
                 if (typeof log === 'function') log('¡Sincronía Suprema Rival! ⚡ El rival sincroniza a ' + sc3.name + ' (Nivel ' + sc3.level + ').');
                 duelToast('¡Sincronía Rival! ' + sc3.name);
+                if (typeof render === 'function') render();
+                if (typeof window.checkSummonTraps === 'function' && window.checkSummonTraps(sc3, 'enemy', freeSlot)) return;
 
                 triggerAISynchroEffects(sc3);
                 if (typeof render === 'function') render();
