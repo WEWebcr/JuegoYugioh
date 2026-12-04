@@ -91,70 +91,130 @@
 <!-- CAMPAIGN OVERLAY - always exists, shown by showShell() -->
 <div id="campaign3000" class="hidden" style="position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:9999;display:none;"></div>
 <div id="campaignDuelHud3000" style="display:none;position:fixed;top:0;left:0;right:0;z-index:99998;background:#0a0806;padding:4px 10px;font-size:12px;color:#eee;"></div>
-<div id="duelTopHeader" class="top" style="display:none;"><div><b>Forbidden Memories Reborn</b><div class="mode">Web Playtest V2.9.26 · Fichas de campo reconstruidas</div></div><div class="lp">Tú: <span id="plp">8000</span> LP · Rival: <span id="elp">8000</span> LP</div></div>
+<div id="duelTopHeader" class="top" style="display:none !important;"><div><b>Forbidden Memories Reborn</b><div class="mode"></div></div></div>
 <div id="duelBoardWrapper" style="display:none;">
-<div class="board">
-  <div class="battleLayout">
-    <div class="playerPileGroup">
-      <div class="pileTitle" style="display:none;">EXTRA DEL RIVAL</div>
-      <div class="pile extraPile" id="enemyExtraPile" style="display:none;" onclick="openPile('enemyExtra')"><div class="pileStack"></div><div class="pileLabel">EXTRA<br><span id="enemyExtraCount">20</span></div></div>
+<div class="board modern-duel-board" id="modernDuelBoard">
+  <div class="mdb-top-row">
+    <div class="mdb-top-left">
+      <button type="button" class="mdb-icon-btn" id="mdbLogToggleBtn" onclick="window.toggleDuelLogDrawer && window.toggleDuelLogDrawer()" title="Historial del duelo">📜</button>
+      <button type="button" class="mdb-icon-btn mdb-surrender-icon" onclick="window.surrenderDuel && window.surrenderDuel()" title="Rendirse / Menú">🏳️</button>
     </div>
-    <div class="sideSpacer"></div>
-    <div class="playerPileGroup">
-      <div class="pileTitle" style="display:none;">TU EXTRA DECK</div>
-      <div class="pile extraPile" id="extraPile" onclick="openPile('extra')"><div class="pileStack"></div><div class="pileLabel">EXTRA<br><span id="extraCount">20</span></div></div>
-    </div>
-  </div>
-  <div class="boardCenter">
-    <div class="viewNav"><button class="btn viewBtn active" id="fieldViewBtn" onclick="setDuelView('field')">CAMPO</button><button class="btn viewBtn" id="handViewBtn" onclick="setDuelView('hand')">MANO <span id="handCountBadge"></span></button></div>
-    <div class="section">CAMPO DEL RIVAL</div>
-    <div class="rowTitle">ZONA MAGIA / TRAMPA</div>
-    <div id="enemyBack" class="zones backrow"></div>
-    <div class="rowTitle">ZONAS DE MONSTRUOS</div>
-    <div id="enemy" class="zones"></div>
-    <div class="phaseBar phaseBarAboveExtra"><button class="btn phaseBtn" id="dfBtn" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()">DP</button><button class="btn phaseBtn" id="bpBtn" onclick="if(window.playPhaseSound)window.playPhaseSound();attack()">BP</button><button class="btn phaseBtn" id="epBtn" onclick="endTurn()">EP</button></div>
-    <div class="rowTitle" style="display:none;">ZONAS EXTRA COMPARTIDAS · FRENTE · SOBRE ZONAS 2 Y 4</div>
-    <div id="sharedLink" class="linkZoneWrap" style="display:none;"><div class="zone extraLinkZone"><small>EXTRA 1</small></div><div class="zone extraLinkZone"><small>EXTRA 2</small></div></div>
-    <div class="section">TU CAMPO</div>
-    <div class="rowTitle">ZONAS DE MONSTRUOS</div>
-    <div id="player" class="zones"></div>
-    <div class="rowTitle">ZONA MAGIA / TRAMPA</div>
-    <div id="playerBack" class="zones backrow"></div>
-    <div class="btns actionBtns"><button class="btn" onclick="normalSummon()">Invocar</button><button class="btn disabled" id="fusionBtn" onclick="fuse()">Fusión</button><button class="btn" onclick="changePosition()">Cambiar posición</button><button class="btn" onclick="newGame()">Nuevo duelo</button><button class="btn" style="background:#8b0000; border-color:#ff4d4d; color:white; font-weight:bold;" onclick="window.surrenderDuel()">RENDIRSE</button></div>
-    <div class="section">MANO</div>
-    <div id="hand" class="hand"></div>
-  </div>
-  <div class="rightPiles">
-    <div class="sideLogWrap"><div class="sideLogTitle">ACCIONES</div><div class="log sideLog" id="log"></div></div><div class="cardInfoPanel" id="cardInfoPanel"><div class="cardInfoTitle">INFORMACI�N</div><div id="cardInfoBody" class="cardInfoBody"><span class="mutedInfo">Selecciona un monstruo</span></div></div>
-    <div class="pilePair">
-      <div class="pileTitle">DECK RIVAL</div>
-      <div class="pile deckPile"><div class="pileStack"></div><div class="pileLabel">DECK<br><span id="enemyDeckCount">0</span></div></div>
-      <div class="pileTitle" style="color:#d187ff;">REMOVIDAS RIVAL</div>
-      <div class="pile banishedPile" id="enemyBanishedPile" onclick="openPile('enemyBanished')"><div class="pileStack banishedStack"></div><div class="pileLabel" style="color:#f3e5f5;">REMOVIDAS<br><span id="enemyBanishedCount">0</span></div></div>
-      <div class="pileTitle">CEMENTERIO RIVAL</div>
-      <div class="pile gravePile" onclick="openPile('enemyGrave')"><div class="pileStack"></div><div class="pileLabel">CEMENTERIO<br><span id="enemyGraveCount">0</span></div></div>
-    </div>
-    <div class="rightSpacer"></div>
-    <div class="pilePair">
-      <div class="pileTitle">TU DECK</div>
-      <div class="pile deckPile" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()"><div class="pileStack"></div><div class="pileLabel">DECK<br><span id="deckCount">0</span></div></div>
-      <div class="pileTitle" style="color:#d187ff;">TUS REMOVIDAS</div>
-      <div class="pile banishedPile" id="playerBanishedPile" onclick="openPile('banished')"><div class="pileStack banishedStack"></div><div class="pileLabel" style="color:#f3e5f5;">REMOVIDAS<br><span id="banishedCount">0</span></div></div>
-      <div class="pileTitle">TU CEMENTERIO</div>
-      <div class="pile gravePile" onclick="openPile('grave')"><div class="pileStack"></div><div class="pileLabel">CEMENTERIO<br><span id="graveCount">0</span></div></div>
+    <div id="enemyHandRow" class="mdb-enemy-hand"></div>
+    <div class="mdb-lp-box mdb-lp-enemy">
+      <span id="elp" class="mdb-lp-val">8000</span>
+      <span id="mdbEnemyName" class="mdb-lp-name">RIVAL</span>
     </div>
   </div>
-  <div id="positionModal" class="positionModal hidden"><div class="positionWindow"><b>INVOCACI�N DESDE CEMENTERIO</b><div style="margin-top:8px">Elige la posición del monstruo invocado.</div><div class="positionBtns"><button onclick="chooseRebornPosition('ATK')">�a️ ATAQUE</button><button onclick="chooseRebornPosition('DEF')">�x:�️ DEFENSA</button></div></div></div>
-<div id="pileModal" class="pileModal hidden">
+
+  <div class="mdb-grid-stage">
+    <div id="mdbTurnWatermark" class="mdb-turn-watermark">YOUR TURN</div>
+    <div class="mdb-grid" id="mdbGrid7x5">
+      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot" id="enemyDeckPile" title="Deck del rival">
+        <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Deck" />
+        <span class="mdb-count-badge" id="enemyDeckCount">0</span>
+      </div>
+      <div id="enemyBack" class="zones backrow mdb-row-5 mdb-row-opp-st"></div>
+      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot" id="enemyExtraPile" onclick="openPile('enemyExtra')" title="Extra Deck del rival">
+        <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Extra" />
+        <span class="mdb-count-badge" id="enemyExtraCount">0</span>
+      </div>
+
+      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot" id="enemyGravePile" onclick="openPile('enemyGrave')" title="Cementerio del rival">
+        <div class="mdb-pile-art" id="enemyGraveTopArt"></div>
+        <span class="mdb-slot-hint">GY</span>
+        <span class="mdb-count-badge mdb-badge-zero-hide" id="enemyGraveCount">0</span>
+      </div>
+      <div id="enemy" class="zones mdb-row-5 mdb-row-opp-mon"></div>
+      <div class="mdb-slot mdb-field-slot mdb-opp-field-slot" id="enemyFieldSlot" title="Zona de Campo Rival">
+        <div class="mdb-pile-art" id="enemyFieldArt"></div>
+      </div>
+
+      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot" id="enemyBanishedPile" onclick="openPile('enemyBanished')" title="Removidas del rival">
+        <div class="mdb-pile-art" id="enemyBanishedTopArt"></div>
+        <span class="mdb-slot-hint">REM</span>
+        <span class="mdb-count-badge mdb-badge-zero-hide" id="enemyBanishedCount">0</span>
+      </div>
+      <div class="mdb-center-lane">
+        <div id="sharedLink" class="linkZoneWrap mdb-emz-wrap">
+          <div class="zone extraLinkZone"><small>EXTRA 1</small></div>
+          <div class="zone extraLinkZone"><small>EXTRA 2</small></div>
+        </div>
+        <div class="mdb-turn-center">
+          <div id="mdbTurnPill" class="mdb-turn-pill">Turno 1 · Tú</div>
+        </div>
+      </div>
+      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot" id="playerBanishedPile" onclick="openPile('banished')" title="Tus cartas removidas">
+        <div class="mdb-pile-art" id="playerBanishedTopArt"></div>
+        <span class="mdb-slot-hint">REM</span>
+        <span class="mdb-count-badge mdb-badge-zero-hide" id="banishedCount">0</span>
+      </div>
+
+      <div class="mdb-slot mdb-field-slot mdb-player-field-slot" id="playerFieldSlot" title="Zona de Campo">
+        <div class="mdb-pile-art" id="playerFieldArt"></div>
+      </div>
+      <div id="player" class="zones mdb-row-5 mdb-row-ply-mon"></div>
+      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot" id="playerGravePile" onclick="openPile('grave')" title="Tu Cementerio">
+        <div class="mdb-pile-art" id="playerGraveTopArt"></div>
+        <span class="mdb-slot-hint">GY</span>
+        <span class="mdb-count-badge mdb-badge-zero-hide" id="graveCount">0</span>
+      </div>
+
+      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot" id="extraPile" onclick="openPile('extra')" title="Tu Extra Deck">
+        <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Extra" />
+        <span class="mdb-count-badge" id="extraCount">0</span>
+      </div>
+      <div id="playerBack" class="zones backrow mdb-row-5 mdb-row-ply-st"></div>
+      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot" id="playerDeckPile" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()" title="Tu Deck">
+        <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Deck" />
+        <span class="mdb-count-badge" id="deckCount">0</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="mdb-controls-strip">
+    <div class="phaseBar phaseBarAboveExtra mdb-phase-bar">
+      <button class="btn phaseBtn" id="dfBtn" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()">DP</button>
+      <button class="btn phaseBtn" id="bpBtn" onclick="if(window.playPhaseSound)window.playPhaseSound();attack()">BP</button>
+      <button class="btn phaseBtn" id="epBtn" onclick="endTurn()">EP</button>
+    </div>
+    <div class="btns actionBtns mdb-action-bar">
+      <button class="btn" id="summonBtn103" onclick="normalSummon()">Invocar</button>
+      <button class="btn disabled" id="fusionBtn" onclick="fuse()">Fusión</button>
+      <button class="btn" onclick="changePosition()">Posición</button>
+      <button class="btn" id="mdbCardInfoBtn" onclick="window.openSelectedCardInspector && window.openSelectedCardInspector()" title="Ver carta">👁 Info</button>
+      <button class="btn" style="display:none;" onclick="newGame()">Nuevo duelo</button>
+    </div>
+  </div>
+
+  <div class="mdb-bottom-row">
+    <div class="mdb-lp-box mdb-lp-player">
+      <span id="plp" class="mdb-lp-val">8000</span>
+      <span id="mdbPlayerName" class="mdb-lp-name">TÚ</span>
+    </div>
+    <div id="hand" class="hand mdb-player-hand"></div>
+  </div>
+
+  <div class="viewNav" style="display:none !important;"><button class="btn viewBtn active" id="fieldViewBtn" onclick="setDuelView('field')">CAMPO</button><button class="btn viewBtn" id="handViewBtn" onclick="setDuelView('hand')">MANO <span id="handCountBadge"></span></button></div>
+  <div class="cardInfoPanel" id="cardInfoPanel" style="display:none !important;"><div class="cardInfoTitle">INFORMACIÓN</div><div id="cardInfoBody" class="cardInfoBody"><span class="mutedInfo">Selecciona un monstruo</span></div></div>
+
+  <div id="mdbLogDrawer" class="mdb-log-drawer hidden">
+    <div class="mdb-log-drawer-head">
+      <span>📜 HISTORIAL DEL DUELO</span>
+      <button type="button" onclick="window.toggleDuelLogDrawer && window.toggleDuelLogDrawer()">✕</button>
+    </div>
+    <div class="log sideLog mdb-log-body" id="log"></div>
+  </div>
+
+  <div id="positionModal" class="positionModal hidden"><div class="positionWindow"><b>INVOCACIÓN DESDE CEMENTERIO</b><div style="margin-top:8px">Elige la posición del monstruo invocado.</div><div class="positionBtns"><button onclick="chooseRebornPosition('ATK')">⚔ ATAQUE</button><button onclick="chooseRebornPosition('DEF')">🛡 DEFENSA</button></div></div></div>
+  <div id="pileModal" class="pileModal hidden">
     <div class="pileWindow">
-      <div class="pileHeader"><b id="pileModalTitle">PILA</b><button class="closeBtn" onclick="closePile()">�S"</button></div>
+      <div class="pileHeader"><b id="pileModalTitle">PILA</b><button class="closeBtn" onclick="closePile()">✕</button></div>
       <div id="pileModalHelp" class="extraHelp"></div>
       <div id="pileContents" class="extraGrid"></div>
     </div>
   </div>
 </div></div>
 </div>
-<style>.playerPileGroup{display:flex;flex-direction:column;gap:5px}.sideSpacer{flex:1;min-height:22px}.pilePair{display:flex;flex-direction:column;gap:5px}.rightSpacer{flex:1;min-height:22px}.battleLayout,.rightPiles{justify-content:space-between}.battleLayout .pile,.rightPiles .pile{height:72px}.banishedPile{border:1.5px solid #ab47bc!important;background:linear-gradient(145deg,#351642,#190a24)!important;box-shadow:0 0 10px rgba(171,71,188,0.4)!important}.banishedStack{border-color:#ba68c8!important;background:repeating-linear-gradient(135deg,#240a2c 0,#240a2c 5px,#421650 5px,#421650 7px)!important}@media(max-width:650px){.battleLayout .pile,.rightPiles .pile{height:68px}.pileTitle{font-size:8px}.sideSpacer,.rightSpacer{min-height:10px}}</style>
 <script>
 const DB=[
 ['Baby Dragon',3,'Dragon','EARTH',700,700],['Acrobat Monkey',3,'Beast-Warrior','EARTH',1000,1000],['Beastking of the Swamps',4,'Aqua','WATER',1590,1510],['Exiled Force',4,'Warrior','EARTH',1000,1000],['Goblin Attack Force',4,'Warrior','EARTH',2300,0],['Lava Battleguard',5,'Warrior','FIRE',1550,1800],['Mataza the Zapper',3,'Warrior','DARK',1300,800],['Ninja Grandmaster Sasuke',4,'Warrior','LIGHT',1800,1000],['Robolady',3,'Machine','EARTH',1000,1000],['Roboyarou',3,'Machine','EARTH',1200,1400],['Science Soldier',4,'Warrior','EARTH',1000,1100],['Spirit Ryu',4,'Dragon','WIND',1000,1000],['Swamp Battleguard',5,'Warrior','WATER',1800,1500],['Sword Hunter',5,'Warrior','EARTH',2450,1700],['The Fiend Megacyber',6,'Warrior','DARK',2200,1200],['Warrior Dai Grepher',4,'Warrior','DARK',1700,1600],['Ryu Senshi',7,'Warrior','DARK',2600,2200,'FUSION'],['Super Robolady',6,'Machine','EARTH',2100,2000,'FUSION'],['Super Roboyarou',6,'Machine','EARTH',2500,1800,'FUSION'],['Petit Dragon',2,'Dragon','WIND',700,600],['Thunder Dragon',5,'Thunder','LIGHT',1600,1500],['Koumori Dragon',4,'Dragon','DARK',1500,1200],['Celtic Guardian',4,'Warrior','EARTH',1400,1200],['Mystical Elf',4,'Spellcaster','LIGHT',800,2000],['Dark Magician',7,'Spellcaster','DARK',2500,2100],['Summoned Skull',6,'Fiend','DARK',2500,1200],['Gaia the Fierce Knight',7,'Warrior','EARTH',2300,2100],['Curse of Dragon',5,'Dragon','DARK',2000,1500],['Battle Ox',4,'Beast-Warrior','EARTH',1700,1000],['Harpie Lady',4,'Winged Beast','WIND',1300,1400],['Man-Eater Bug',2,'Insect','EARTH',450,600],['Beaver Warrior',4,'Beast','EARTH',1200,1500],['Dragon Zombie',3,'Zombie','DARK',1600,0],['Debris Dragon',3,'Dragon','LIGHT',1000,800],
