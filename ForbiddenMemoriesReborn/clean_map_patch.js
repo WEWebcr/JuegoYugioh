@@ -12563,9 +12563,9 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
     g._turnStarts67 = { player: (g.first === "player" ? 1 : 0), enemy: (g.first === "enemy" ? 1 : 0) };
     g._aiPlan108 = null;
 
-    // Para que los rivales de GX jueguen siempre con sus cartas de mayor ataque posible e impacto en mano:
+    // Para que los rivales de GX jueguen siempre con sus cartas de mayor ataque posible e impacto en mano (SOLO Mundo 2, no Mundo 4):
     var normalizedOppKey = (opp || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    var isGXOpp = ['chumley','syrus','jaden','bastion','alexis','chazz','zane','crowler','aster'].includes(normalizedOppKey) || (typeof isWorld1Duel === 'function' && !isWorld1Duel() && !fiveDDuelists.includes(normalizedOppKey));
+    var isGXOpp = !isZexalDuel && !is5DDuel && (['chumley','syrus','jaden','bastion','alexis','chazz','zane','crowler','aster'].includes(normalizedOppKey) || (typeof isWorld1Duel === 'function' && !isWorld1Duel() && !fiveDDuelists.includes(normalizedOppKey)));
     if (isGXOpp && Array.isArray(g.enemyDeck)) {
       g.enemyDeck.sort(function(a, b) {
         var aScore = (typeof getCardStats === 'function' ? (getCardStats(a).atk || 0) : (a.atk || a[4] || 0));
@@ -12573,8 +12573,8 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
         var aName = (a.name || a[0] || '').toLowerCase();
         var bName = (b.name || b[0] || '').toLowerCase();
         var topCards = ['pot of greed', 'graceful charity', 'raigeki', 'limiter removal', 'mirror force', 'united we stand', 'mage power', 'heavy storm', 'call of the haunted'];
-        if (topCards.includes(aName)) aScore += 3000;
-        if (topCards.includes(bName)) bScore += 3000;
+        if (topCards.includes(aName)) aScore += 1800;
+        if (topCards.includes(bName)) bScore += 1800;
         return aScore - bScore;
       });
     }
@@ -12679,9 +12679,9 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
       kite: ['Galaxy-Eyes Photon Dragon', 'Photon Thrasher', 'Photon Crusher', 'Photon Vanisher'],
       trey: ['Chronomaly Crystal Bones', 'Chronomaly Crystal Skull', 'Chronomaly Golden Jet', 'Chronomaly Nebra Disk'],
       quattro: ['Gimmick Puppet Dreary Doll', 'Gimmick Puppet Magnet Doll', 'Gimmick Puppet Scissor Arms', 'Junk Puppet'],
-      mizar: ['Galaxy Stealth Dragon', 'Starliege Seyfert', 'Nebula Dragon', 'Galactic Spiral Dragon'],
-      vector: ['Gorgonic Gargoyle', 'Gorgonic Cerberus', 'Gorgonic Ghoul', 'Rank-Up-Magic Barian\'s Force'],
-      yuma: ['Goblindbergh', 'Kagetokage', 'Gagaga Magician', 'Gagaga Girl', 'Monster Reborn'],
+      mizar: ['Parsec, the Interstellar Dragon', 'Schwarzschild Limit Dragon', 'Radius, the Half-Moon Dragon', 'Mirror Force'],
+      vector: ['Goblindbergh', 'Umbral Horror Ghoul', 'Kagetokage', 'Mirror Force'],
+      yuma: ['Goblindbergh', 'Kagetokage', 'Gagaga Magician', 'Mirror Force'],
 
       // ════════ MUNDO 3: 5D'S (NEO DOMINO & SATÉLITE) ════════
       trudge: ['Goyo Guardian', 'Jutte Fighter', 'Torapart', 'Security Orb'],
@@ -12753,6 +12753,128 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
       if (typeof log === 'function') {
         log('⚔️ [VENTAJA RIVAL] ¡' + (opp || 'El oponente').toUpperCase() + ' comienza con sus mejores cartas estratégicas en mano!');
       }
+    }
+
+    // 2B. GARANTIZAR BUENA MANO INICIAL PARA TODOS LOS RIVALES (SOLO CARTAS REALES DE SU PROPIO DECK):
+    // - Al menos 2 monstruos jugables (en Mundo 4 priorizando pareja del mismo Nivel / Enabler Xyz; en Mundo 3 Cantante + no-Cantante; en Mundos 1-2 sus mejores monstruos)
+    // - Al menos 1 carta Trampa defensiva de su propio Deck (si el mazo tiene trampas)
+    try {
+      if (Array.isArray(g.enemyHand) && g.enemyHand.length > 0 && Array.isArray(g.enemyDeck) && g.enemyDeck.length > 0) {
+        var isCardTrapFn = function(c) {
+          if (!c) return false;
+          var k = String(c.kind || '').toUpperCase();
+          var t = String(c.type || '').toUpperCase();
+          var v = String(c.value || '').toUpperCase();
+          var n = String(c.name || c[0] || '').toLowerCase();
+          return k === 'TRAP' || t === 'TRAP' || v.includes('TRAP') || v === 'MIRROR_FORCE' || v === 'MAGIC_CYLINDER' || v === 'TORRENTIAL' || v === 'SAKURETSU_ARMOR' || v === 'NEGATE_ATTACK' || v === 'WIDESPREAD_RUIN' || v === 'WABOKU' || v === 'CRUSH_CARD_VIRUS' || v === 'DUST_TORNADO' || n.includes('mirror force') || n.includes('magic cylinder') || n.includes('torrential') || n.includes('trap hole') || n.includes('sakuretsu') || n.includes('negate attack') || n.includes('widespread') || n.includes('waboku') || n.includes('xyz block');
+        };
+        var isCardSpellFn = function(c) {
+          if (!c) return false;
+          var k = String(c.kind || '').toUpperCase();
+          var t = String(c.type || '').toUpperCase();
+          return k === 'SPELL' || k === 'EQUIP' || k === 'FIELD' || t === 'SPELL' || t === 'EQUIP' || t === 'FIELD';
+        };
+        var isCardMonsterFn = function(c) {
+          if (!c) return false;
+          if (isCardTrapFn(c) || isCardSpellFn(c)) return false;
+          if (typeof isST === 'function' && isST(c)) return false;
+          var cName = c.name || c[0] || '';
+          if (typeof isEgyptianGod === 'function' && isEgyptianGod(cName)) return false;
+          return true;
+        };
+        var swapInFromEnemyDeck = function(deckIdx, keepPredicate) {
+          if (deckIdx < 0 || deckIdx >= g.enemyDeck.length) return false;
+          var repIdx = -1;
+          for (var ri = g.enemyHand.length - 1; ri >= 0; ri--) {
+            if (!keepPredicate(g.enemyHand[ri])) { repIdx = ri; break; }
+          }
+          if (repIdx < 0) return false;
+          var pulled = g.enemyDeck.splice(deckIdx, 1)[0];
+          var returned = g.enemyHand.splice(repIdx, 1, pulled)[0];
+          if (returned) g.enemyDeck.push(returned);
+          return true;
+        };
+
+        // 1) Asegurar al menos 1 Trampa defensiva en la mano inicial del rival
+        var hasTrapInOpening = g.enemyHand.some(isCardTrapFn);
+        if (!hasTrapInOpening) {
+          var prefTraps = ['mirror force', 'bottomless trap hole', 'magic cylinder', 'torrential tribute', 'sakuretsu armor', 'negate attack', 'widespread ruin', 'trap hole', 'waboku'];
+          var bestTrapDeckIdx = -1;
+          for (var pt = 0; pt < prefTraps.length && bestTrapDeckIdx < 0; pt++) {
+            bestTrapDeckIdx = g.enemyDeck.findIndex(function(c) {
+              return c && isCardTrapFn(c) && String(c.name || c[0] || '').toLowerCase().includes(prefTraps[pt]);
+            });
+          }
+          if (bestTrapDeckIdx < 0) {
+            bestTrapDeckIdx = g.enemyDeck.findIndex(isCardTrapFn);
+          }
+          if (bestTrapDeckIdx >= 0) {
+            swapInFromEnemyDeck(bestTrapDeckIdx, function(c) { return isCardMonsterFn(c); });
+          }
+        }
+
+        // 2) Asegurar al menos 3 monstruos jugables (o 2 + combo) para que SIEMPRE pueda invocar y pelear
+        var monCount = g.enemyHand.filter(isCardMonsterFn).length;
+        var targetMons = 3;
+        while (monCount < targetMons) {
+          var candIdx = -1;
+          if (isZexalDuel) {
+            // En Mundo 4 priorizar un enabler (Goblindbergh / Kagetokage / Tin Goldfish) o monstruo del mismo Nivel que uno ya en mano
+            var existingLvls = g.enemyHand.filter(isCardMonsterFn).map(function(m) { return Number(m.level || m[1] || 4); });
+            var hasEnabler = g.enemyHand.some(function(m) {
+              var mn = String((m && (m.name || m[0])) || '').toLowerCase();
+              return mn.includes('goblindbergh') || mn.includes('kagetokage') || mn.includes('tin goldfish');
+            });
+            if (!hasEnabler) {
+              candIdx = g.enemyDeck.findIndex(function(c) {
+                if (!isCardMonsterFn(c)) return false;
+                var cn = String(c.name || c[0] || '').toLowerCase();
+                return cn.includes('goblindbergh') || cn.includes('kagetokage') || cn.includes('tin goldfish');
+              });
+            }
+            if (candIdx < 0 && existingLvls.length > 0) {
+              candIdx = g.enemyDeck.findIndex(function(c) {
+                return isCardMonsterFn(c) && existingLvls.includes(Number(c.level || c[1] || 4));
+              });
+            }
+          } else if (is5DDuel) {
+            // En Mundo 3 priorizar 1 Cantante + 1 no-Cantante
+            var hasTuner = g.enemyHand.some(function(m) { return isCardMonsterFn(m) && window.isTunerMonster && window.isTunerMonster(m); });
+            if (!hasTuner) {
+              candIdx = g.enemyDeck.findIndex(function(c) { return isCardMonsterFn(c) && window.isTunerMonster && window.isTunerMonster(c); });
+            }
+          }
+          // Fallback: mejor monstruo por ATK dentro de su propio mazo
+          if (candIdx < 0) {
+            var bestMonAtk = -1;
+            for (var di = 0; di < g.enemyDeck.length; di++) {
+              if (!isCardMonsterFn(g.enemyDeck[di])) continue;
+              var st = typeof getCardStats === 'function' ? getCardStats(g.enemyDeck[di]) : { atk: Number(g.enemyDeck[di].atk || 0) };
+              if ((st.atk || 0) > bestMonAtk) {
+                bestMonAtk = st.atk || 0;
+                candIdx = di;
+              }
+            }
+          }
+          if (candIdx < 0) break;
+          var swapped = swapInFromEnemyDeck(candIdx, function(c) {
+            // Conservar monstruos y la primera trampa defensiva
+            if (isCardMonsterFn(c)) return true;
+            if (isCardTrapFn(c) && g.enemyHand.filter(isCardTrapFn).length <= 1) return true;
+            return false;
+          });
+          if (!swapped) break;
+          monCount = g.enemyHand.filter(isCardMonsterFn).length;
+        }
+
+        // Barajar el resto del enemyDeck para mantener aleatoriedad justa
+        for (var sh = g.enemyDeck.length - 1; sh > 0; sh--) {
+          var rj = Math.floor(Math.random() * (sh + 1));
+          var tmpSh = g.enemyDeck[sh]; g.enemyDeck[sh] = g.enemyDeck[rj]; g.enemyDeck[rj] = tmpSh;
+        }
+      }
+    } catch (handErr) {
+      console.warn('[SmartRivalOpeningHand]', handErr);
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -12841,7 +12963,7 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
     if (typeof playerHand50 === 'function') playerHand50();
     if (typeof updateSetButton103 === 'function') updateSetButton103();
 
-    if (!is5DDuel) {
+    if (!is5DDuel && !isZexalDuel) {
       // Extra Deck desactivado tanto en Mundo 1 como en Mundo 2 (solo fusiones al estilo clasico FMR)
       g.extra = [];
       g.enemyExtra = [];
@@ -13696,6 +13818,74 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
     return n.includes('winged dragon of ra') || n.includes('obelisk the tormentor') || n.includes('slifer the sky dragon') || n === 'the winged dragon of ra' || n === 'obelisk the tormentor' || n === 'slifer the sky dragon';
   }
 
+  // Selector universal de Posición (ATAQUE / DEFENSA) para Invocaciones del Extra Deck y cualquier Invocación Especial
+  var _fmrPosPromptQueue = [];
+  var _fmrPosPromptActive = false;
+
+  function _showNextSummonPositionModal() {
+    if (_fmrPosPromptActive || _fmrPosPromptQueue.length === 0) return;
+    var job = _fmrPosPromptQueue.shift();
+    var card = job.card;
+    var contextLabel = job.contextLabel || 'INVOCACIÓN ESPECIAL';
+    var onSelect = job.onSelect;
+
+    if (!card || String(card.kind || '').toUpperCase() === 'LINK') {
+      if (typeof onSelect === 'function') onSelect('ATK');
+      _showNextSummonPositionModal();
+      return;
+    }
+
+    _fmrPosPromptActive = true;
+    var existing = document.getElementById('fmrSummonPosModal');
+    if (existing) existing.remove();
+
+    var cardName = card.name || (Array.isArray(card) ? card[0] : 'Monstruo');
+    var stats = (typeof window.getCardStats === 'function') ? window.getCardStats(card) : { atk: card.atk || 0, def: card.def || 0 };
+    var cAtk = (card.atk !== undefined && !isNaN(Number(card.atk))) ? Number(card.atk) : (stats.atk || 0);
+    var cDef = (card.def !== undefined && !isNaN(Number(card.def))) ? Number(card.def) : (stats.def || 0);
+    var imgSrc = (typeof window.resolveModernCardImg === 'function')
+      ? window.resolveModernCardImg(card)
+      : (card.image || (window.CUSTOM_LOCAL_IMAGES && window.CUSTOM_LOCAL_IMAGES[cardName]) || '');
+
+    var overlay = document.createElement('div');
+    overlay.id = 'fmrSummonPosModal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1000010;background:rgba(4,8,18,0.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:"Segoe UI",system-ui,sans-serif;';
+
+    overlay.innerHTML =
+      '<div style="width:min(370px,94vw);background:linear-gradient(180deg,#121c30 0%,#090e1a 100%);border:2px solid #00e5ff;border-radius:14px;padding:18px;box-shadow:0 0 32px rgba(0,229,255,0.4),0 18px 48px rgba(0,0,0,0.92);display:flex;flex-direction:column;align-items:center;gap:12px;color:#f0f6ff;text-align:center;">' +
+        '<div style="font-size:12px;font-weight:900;letter-spacing:0.1em;color:#66f0ff;text-transform:uppercase;">⚡ ' + contextLabel + '</div>' +
+        '<div style="font-size:17px;font-weight:900;color:#ffd966;line-height:1.2;">' + cardName + '</div>' +
+        (imgSrc ? '<div style="width:112px;aspect-ratio:59/86;border-radius:7px;overflow:hidden;border:2px solid rgba(0,229,255,0.65);box-shadow:0 6px 20px rgba(0,0,0,0.85);background:#05070c;"><img src="' + imgSrc + '" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>' : '') +
+        '<div style="display:flex;gap:14px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.14);border-radius:8px;padding:6px 16px;font-size:13px;font-weight:900;">' +
+          '<span style="color:#ffd966;">⚔ ATK ' + cAtk + '</span>' +
+          '<span style="color:#556;">|</span>' +
+          '<span style="color:#6cd4ff;">🛡 DEF ' + cDef + '</span>' +
+        '</div>' +
+        '<div style="font-size:12.5px;color:#cde0f5;">Elige la posición en la que deseas invocarlo:</div>' +
+        '<div style="display:flex;gap:10px;width:100%;margin-top:2px;">' +
+          '<button id="fmrPosBtnAtk" type="button" style="flex:1;padding:12px 10px;border-radius:10px;border:2px solid #ffb347;background:linear-gradient(135deg,#c94b1a,#8c1d18);color:#fff;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 0 16px rgba(255,140,60,0.45);">⚔️ ATAQUE (ATK)</button>' +
+          '<button id="fmrPosBtnDef" type="button" style="flex:1;padding:12px 10px;border-radius:10px;border:2px solid #4dd0ff;background:linear-gradient(135deg,#0d6b9c,#0a3d62);color:#fff;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 0 16px rgba(77,208,255,0.45);">🛡️ DEFENSA (DEF)</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+    var finish = function(chosenPos) {
+      overlay.remove();
+      _fmrPosPromptActive = false;
+      try { if (typeof onSelect === 'function') onSelect(chosenPos); } catch(err) { console.error(err); }
+      _showNextSummonPositionModal();
+    };
+    var bAtk = document.getElementById('fmrPosBtnAtk');
+    var bDef = document.getElementById('fmrPosBtnDef');
+    if (bAtk) bAtk.onclick = function() { finish('ATK'); };
+    if (bDef) bDef.onclick = function() { finish('DEF'); };
+  }
+
+  window.promptSummonPosition = function(card, contextLabel, onSelect) {
+    _fmrPosPromptQueue.push({ card: card, contextLabel: contextLabel, onSelect: onSelect });
+    _showNextSummonPositionModal();
+  };
+
   // 2. 1 Invocacion o Colocacion Normal por Turno
   // normalSummon
   window.normalSummon = function() {
@@ -13789,8 +13979,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
             rm.faceUp = true;
             rm.summonedTurn = game.turnNo;
             game.field[freeSlot] = rm;
-            if (typeof log === 'function') log('⚙️ [Efecto de Junk Synchron] ¡Revivió a ' + (rm.name || rm[0]) + ' (Nv ' + (rm.level || 2) + ') del Cementerio en Posición de Defensa!');
-            if (typeof duelToast === 'function') duelToast('¡Junk Synchron revivió a ' + (rm.name || rm[0]) + '!');
+            window.promptSummonPosition(rm, 'EFECTO JUNK SYNCHRON (CEMENTERIO)', function(chosenPos) {
+              rm.pos = chosenPos;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('⚙️ [Efecto de Junk Synchron] ¡Revivió a ' + (rm.name || rm[0]) + ' (Nv ' + (rm.level || 2) + ') del Cementerio en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+              if (typeof duelToast === 'function') duelToast('¡Junk Synchron revivió a ' + (rm.name || rm[0]) + ' (' + chosenPos + ')!');
+            });
           }
         }
       }
@@ -13810,8 +14004,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
             pm.faceUp = true;
             pm.summonedTurn = game.turnNo;
             game.field[freeSlot] = pm;
-            if (typeof log === 'function') log('🌹 [Efecto de Twilight Rose Knight] ¡Invocó de Modo Especial a ' + (pm.name || pm[0]) + ' desde la mano!');
-            if (typeof duelToast === 'function') duelToast('¡Twilight Rose Knight invocó a ' + (pm.name || pm[0]) + '!');
+            window.promptSummonPosition(pm, 'EFECTO TWILIGHT ROSE KNIGHT (MANO)', function(chosenPos) {
+              pm.pos = chosenPos;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('🌹 [Efecto de Twilight Rose Knight] ¡Invocó de Modo Especial a ' + (pm.name || pm[0]) + ' en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+              if (typeof duelToast === 'function') duelToast('¡Twilight Rose Knight invocó a ' + (pm.name || pm[0]) + ' (' + chosenPos + ')!');
+            });
           }
         }
       }
@@ -13842,8 +14040,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
           km.summonedTurn = game.turnNo;
           game.field[freeSlotK] = km;
           if (window.playSummonSound) window.playSummonSound();
-          if (typeof log === 'function') log('🦎 [Efecto de Kagetokage] ¡Al invocar a ' + mNameZ + ' (Nv 4), Kagetokage es Invocado de Modo Especial desde tu mano en Posición de Defensa!');
-          if (typeof duelToast === 'function') duelToast('¡Efecto Kagetokage! Invocado de Modo Especial');
+          window.promptSummonPosition(km, 'EFECTO KAGETOKAGE (MANO)', function(chosenPos) {
+            km.pos = chosenPos;
+            if (typeof render === 'function') render();
+            if (typeof log === 'function') log('🦎 [Efecto de Kagetokage] ¡Kagetokage es Invocado de Modo Especial desde tu mano en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+            if (typeof duelToast === 'function') duelToast('¡Efecto Kagetokage! Invocado en ' + chosenPos);
+          });
         }
       }
 
@@ -13866,8 +14068,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
             game.field[freeSlotG] = spm;
             monster.pos = 'DEF';
             if (window.playSummonSound) window.playSummonSound();
-            if (typeof log === 'function') log('🛩️ [Efecto de Goblindbergh] ¡Invocó de Modo Especial a ' + (spm.name || spm[0]) + ' desde la mano y Goblindbergh pasa a Defensa!');
-            if (typeof duelToast === 'function') duelToast('¡Goblindbergh invocó a ' + (spm.name || spm[0]) + '!');
+            window.promptSummonPosition(spm, 'EFECTO GOBLINDBERGH (MANO)', function(chosenPos) {
+              spm.pos = chosenPos;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('🛩️ [Efecto de Goblindbergh] ¡Invocó de Modo Especial a ' + (spm.name || spm[0]) + ' en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+              if (typeof duelToast === 'function') duelToast('¡Goblindbergh invocó a ' + (spm.name || spm[0]) + ' (' + chosenPos + ')!');
+            });
           }
         }
       }
@@ -13890,13 +14096,17 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
             spm4.summonedTurn = game.turnNo;
             game.field[freeSlotT] = spm4;
             if (window.playSummonSound) window.playSummonSound();
-            if (typeof log === 'function') log('🐟 [Efecto de Tin Goldfish] ¡Invocó de Modo Especial a ' + (spm4.name || spm4[0]) + ' (Nv 4) desde la mano!');
-            if (typeof duelToast === 'function') duelToast('¡Tin Goldfish invocó a ' + (spm4.name || spm4[0]) + '!');
+            window.promptSummonPosition(spm4, 'EFECTO TIN GOLDFISH (MANO)', function(chosenPos) {
+              spm4.pos = chosenPos;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('🐟 [Efecto de Tin Goldfish] ¡Invocó de Modo Especial a ' + (spm4.name || spm4[0]) + ' (Nv 4) en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+              if (typeof duelToast === 'function') duelToast('¡Tin Goldfish invocó a ' + (spm4.name || spm4[0]) + ' (' + chosenPos + ')!');
+            });
           }
         }
       }
 
-      // 4. GOGOGO GIANT: Al ser Invocado de Modo Normal, revive 1 monstruo "Gogogo" del Cementerio en Posición de Defensa
+      // 4. GOGOGO GIANT: Al ser Invocado de Modo Normal, revive 1 monstruo "Gogogo" del Cementerio
       if (mNameZ === 'Gogogo Giant' || mNameZ.includes('Gogogo Giant') || Number(monster.id || monster.num || 0) === 1103) {
         var freeSlotGG = (game.field || []).findIndex(function(x) { return !x; });
         if (freeSlotGG >= 0 && Array.isArray(game.grave) && game.grave.length > 0) {
@@ -13918,8 +14128,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
             gogom.summonedTurn = game.turnNo;
             game.field[freeSlotGG] = gogom;
             if (window.playSummonSound) window.playSummonSound();
-            if (typeof log === 'function') log('🗿 [Efecto de Gogogo Giant] ¡Revivió a ' + (gogom.name || gogom[0]) + ' del Cementerio en Posición de Defensa!');
-            if (typeof duelToast === 'function') duelToast('¡Gogogo Giant revivió a ' + (gogom.name || gogom[0]) + '!');
+            window.promptSummonPosition(gogom, 'EFECTO GOGOGO GIANT (CEMENTERIO)', function(chosenPos) {
+              gogom.pos = chosenPos;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('🗿 [Efecto de Gogogo Giant] ¡Revivió a ' + (gogom.name || gogom[0]) + ' del Cementerio en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '!');
+              if (typeof duelToast === 'function') duelToast('¡Gogogo Giant revivió a ' + (gogom.name || gogom[0]) + ' (' + chosenPos + ')!');
+            });
           }
         }
       }
@@ -14697,9 +14911,13 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
     fused.kind = 'FUSION';
     game.field[targetSlot] = fused;
 
-    if (typeof window.checkSummonTraps === 'function') {
-      window.checkSummonTraps(fused, 'player', targetSlot);
-    }
+    window.promptSummonPosition(fused, 'INVOCACIÓN POR FUSIÓN', function(chosenPos) {
+      fused.pos = chosenPos;
+      if (typeof render === 'function') render();
+      if (typeof window.checkSummonTraps === 'function') {
+        window.checkSummonTraps(fused, 'player', targetSlot);
+      }
+    });
 
     if (typeof window.recordDiscoveredFusion === 'function') {
       try { window.recordDiscoveredFusion(resultName); } catch(_) {}
@@ -16393,8 +16611,12 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
         revivedMon.pos = 'ATK';
         revivedMon.faceUp = true;
         g.field[emptyFieldIdx] = revivedMon;
-        duelToast('¡Gagagarevenge revive a ' + (revivedMon.name || 'Gagaga') + ' del Cementerio y se equipa (+300 ATK)!');
-        window.promptEquipTarget(c, { type: 'hand', index: i });
+        window.promptSummonPosition(revivedMon, 'GAGAGAREVENGE (CEMENTERIO)', function(chosenPos) {
+          revivedMon.pos = chosenPos;
+          if (typeof render === 'function') render();
+          duelToast('¡Gagagarevenge revive a ' + (revivedMon.name || 'Gagaga') + ' en ' + chosenPos + ' y se equipa (+300 ATK)!');
+          window.promptEquipTarget(c, { type: 'hand', index: i });
+        });
         return;
       }
     }
@@ -17089,6 +17311,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       g.grave.push(Object.assign({}, c, { set: false, faceUp: true }));
       var toReviveCount = Math.min(graveMonsters.length, emptySlots.length, 5);
       var revivedNames = [];
+      var revivedObjs = [];
       for (var r = 0; r < toReviveCount; r++) {
         var gIndex = g.grave.indexOf(graveMonsters[r]);
         if (gIndex >= 0) {
@@ -17098,6 +17321,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
           revMon.faceUp = true;
           g.field[emptySlots[r]] = revMon;
           revivedNames.push(revMon.name || revCard.name);
+          revivedObjs.push(revMon);
         }
       }
       var lpLoss = toReviveCount * 1000;
@@ -17106,6 +17330,12 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       if (typeof log === 'function') log('¡Soul Charge! Revives ' + revivedNames.join(', ') + ' y pierdes ' + lpLoss + ' LP.');
       duelToast('¡Soul Charge! Revives ' + toReviveCount + ' monstruo(s) (-' + lpLoss + ' LP).');
       if (typeof render === 'function') render();
+      revivedObjs.forEach(function(rmObj) {
+        window.promptSummonPosition(rmObj, 'SOUL CHARGE (CEMENTERIO)', function(chosenPos) {
+          rmObj.pos = chosenPos;
+          if (typeof render === 'function') render();
+        });
+      });
       return;
     }
 
@@ -17897,12 +18127,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   }
 
   function getSignCombatRelation(attacker, defender) {
-    if (!attacker || !defender) return 'none';
-    var aSign = getCardSign(attacker);
-    var dSign = getCardSign(defender);
-    if (!aSign || !dSign) return 'none';
-    if (GUARDIAN_BEATS[aSign] === dSign) return 'adv';
-    if (GUARDIAN_BEATS[dSign] === aSign) return 'disadv';
+    // Sistema de Signos Guardianes desactivado: sin bonos ni penalizaciones por signo
     return 'neutral';
   }
   window.getSignCombatRelation = getSignCombatRelation;
@@ -17921,56 +18146,12 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   }
 
   function updateGuardianBattleHints() {
-    // 1. Clear existing badges & highlights
-    document.querySelectorAll('.guardianSignBattleBadge').forEach(function(b) { b.remove(); });
+    // Sistema de Signos Guardianes desactivado: limpiar cualquier badge o marca residual
+    document.querySelectorAll('.guardianSignBattleBadge, .sign101badge, .handSign102, .handSigns102').forEach(function(b) { b.remove(); });
     document.querySelectorAll('.signAdvantageHighlight, .signDisadvantageHighlight').forEach(function(el) {
       el.classList.remove('signAdvantageHighlight', 'signDisadvantageHighlight');
     });
-
-    if (typeof game === 'undefined' || !game || game.turn !== 'player') return;
-
-    var attacker = getActivePlayerAttacker();
-    if (!attacker) return;
-
-    var aSign = getCardSign(attacker);
-    if (!aSign) return;
-    var aSym = GUARDIAN_SYMBOLS[aSign] || aSign;
-
-    // Scan enemy field monsters
-    for (var i = 0; i < 5; i++) {
-      var defender = game.enemy && game.enemy[i];
-      if (!defender) continue;
-
-      var dSign = getCardSign(defender);
-      if (!dSign) continue;
-      var dSym = GUARDIAN_SYMBOLS[dSign] || dSign;
-
-      var rel = getSignCombatRelation(attacker, defender);
-      if (rel !== 'adv' && rel !== 'disadv') continue;
-
-      var zoneEl = document.querySelector('#enemy > .zone:nth-child(' + (i + 1) + ')');
-      var monsterEl = document.querySelector('#enemy .fieldMonster[data-zone="e"][data-index="' + i + '"]');
-
-      if (monsterEl) {
-        if (rel === 'adv') {
-          monsterEl.classList.add('signAdvantageHighlight');
-        } else {
-          monsterEl.classList.add('signDisadvantageHighlight');
-        }
-      }
-
-      if (zoneEl) {
-        zoneEl.style.position = 'relative';
-        var badge = document.createElement('div');
-        badge.className = 'guardianSignBattleBadge ' + rel;
-        if (rel === 'adv') {
-          badge.innerHTML = '<div class="signBadgeTop">⚡ +500 VENTAJA</div><div class="signBadgeSub">' + aSym + ' ➔ ' + dSym + '</div>';
-        } else {
-          badge.innerHTML = '<div class="signBadgeTop">⚠️ -500 PELIGRO</div><div class="signBadgeSub">' + dSym + ' ➔ ' + aSym + '</div>';
-        }
-        zoneEl.appendChild(badge);
-      }
-    }
+    return;
   }
   window.updateGuardianBattleHints = updateGuardianBattleHints;
 
@@ -18458,6 +18639,70 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       duelToast('¡' + opp.toUpperCase() + ' activa Graceful Charity! Roba 3 y descarta 2.');
       if (typeof log === 'function') log('¡El rival activa Graceful Charity!');
       if (typeof render === 'function') render();
+    }
+
+    // Dark Hole (si el jugador controla más monstruos o un monstruo mucho más fuerte que los del rival)
+    var dhIdx = game.enemyHand.findIndex(function(c) { return c && (c.name === 'Dark Hole' || String(c.value || '').toUpperCase() === 'DARK_HOLE'); });
+    if (dhIdx >= 0) {
+      var pMonsDH = (game.field || []).filter(Boolean);
+      var eMonsDH = (game.enemy || []).filter(Boolean);
+      var pMaxDH = pMonsDH.reduce(function(mx, m) { return Math.max(mx, Number(m.atk || m[4] || 0)); }, 0);
+      var eMaxDH = eMonsDH.reduce(function(mx, m) { return Math.max(mx, Number(m.atk || m[4] || 0)); }, 0);
+      if (pMonsDH.length > 0 && (eMonsDH.length === 0 || (pMaxDH > eMaxDH + 400 && pMonsDH.length >= eMonsDH.length))) {
+        var dhCard = game.enemyHand.splice(dhIdx, 1)[0];
+        game.enemyGrave.push(Object.assign({}, dhCard, { faceUp: true, set: false }));
+        if (typeof destroyMonstersSide === 'function') {
+          destroyMonstersSide('player');
+          destroyMonstersSide('enemy');
+        }
+        if (window.playDestroySound) window.playDestroySound();
+        duelToast('🕳️ ¡' + opp.toUpperCase() + ' activa DARK HOLE y limpia el campo!');
+        if (typeof log === 'function') log('¡' + opp.toUpperCase() + ' activa Dark Hole y destruye todos los monstruos en el campo!');
+        if (typeof render === 'function') render();
+      }
+    }
+
+    // Monster Reborn (revivir el monstruo más fuerte de cualquiera de los cementerios si hay espacio)
+    var mrIdx = game.enemyHand.findIndex(function(c) {
+      if (!c) return false;
+      var cn = String(c.name || c[0] || '').toLowerCase();
+      var cv = String(c.value || '').toUpperCase();
+      return cv === 'REBORN' || cv === 'MONSTER_REBORN' || cn === 'monster reborn' || cn === 'renace al monstruo';
+    });
+    if (mrIdx >= 0) {
+      var mrSlot = (game.enemy || []).findIndex(function(x) { return !x; });
+      if (mrSlot >= 0) {
+        var mrCandidates = [];
+        (game.enemyGrave || []).forEach(function(mc, idx) {
+          if (mc && !isST(mc) && (mc.atk !== undefined || mc.kind === 'MONSTER' || mc.kind === 'XYZ' || mc.kind === 'SYNCHRO' || mc.kind === 'FUSION')) {
+            mrCandidates.push({ pile: 'enemy', idx: idx, card: mc, atk: Number((typeof getCardStats === 'function' ? getCardStats(mc).atk : mc.atk) || 0) });
+          }
+        });
+        (game.grave || []).forEach(function(mc, idx) {
+          if (mc && !isST(mc) && (mc.atk !== undefined || mc.kind === 'MONSTER' || mc.kind === 'XYZ' || mc.kind === 'SYNCHRO' || mc.kind === 'FUSION')) {
+            mrCandidates.push({ pile: 'player', idx: idx, card: mc, atk: Number((typeof getCardStats === 'function' ? getCardStats(mc).atk : mc.atk) || 0) });
+          }
+        });
+        if (mrCandidates.length > 0) {
+          mrCandidates.sort(function(a, b) { return b.atk - a.atk; });
+          var mrPick = mrCandidates[0];
+          var mrSpell = game.enemyHand.splice(mrIdx, 1)[0];
+          game.enemyGrave.push(Object.assign({}, mrSpell, { faceUp: true, set: false }));
+          var mrSrc = mrPick.pile === 'enemy' ? game.enemyGrave : game.grave;
+          var mrActualIdx = mrSrc.indexOf(mrPick.card);
+          var mrRevCard = mrActualIdx >= 0 ? mrSrc.splice(mrActualIdx, 1)[0] : mrPick.card;
+          var mrMon = (typeof window.mk === 'function' ? window.mk(mrRevCard.name || mrRevCard[0]) : null) || Object.assign({}, mrRevCard);
+          mrMon.pos = 'ATK';
+          mrMon.faceUp = true;
+          mrMon.summonedTurn = game.turnNo;
+          game.enemy[mrSlot] = mrMon;
+          if (window.playSummonSound) window.playSummonSound();
+          duelToast('✨ ¡' + opp.toUpperCase() + ' activa Monster Reborn y revive a ' + (mrMon.name || 'un monstruo') + '!');
+          if (typeof log === 'function') log('¡' + opp.toUpperCase() + ' activa Monster Reborn y revive a ' + (mrMon.name || 'un monstruo') + ' (' + (mrMon.atk || 0) + ' ATK)!');
+          if (typeof render === 'function') render();
+          if (typeof window.checkSummonTraps === 'function') window.checkSummonTraps(mrMon, 'enemy', mrSlot);
+        }
+      }
     }
 
     // Raigeki (aniquilar monstruos del jugador si tiene presencia en campo)
@@ -18989,13 +19234,22 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       }
     }
 
-    // E. INVOCACIÓN NORMAL INTELIGENTE, PRUDENTE Y AGRESIVA
+    // E. INVOCACIÓN NORMAL INTELIGENTE, PRUDENTE Y AGRESIVA (SIEMPRE invoca si tiene monstruos y espacio)
+    openSlot = (game.enemy || []).findIndex(function(x) { return !x; });
     if (openSlot >= 0 && game.enemyHand.length > 0) {
+      var isEnemySTCheck = function(c) {
+        if (!c) return true;
+        var k = String(c.kind || '').toUpperCase();
+        var t = String(c.type || '').toUpperCase();
+        if (k === 'SPELL' || k === 'TRAP' || k === 'EQUIP' || k === 'FIELD') return true;
+        if (t === 'SPELL' || t === 'TRAP' || t === 'EQUIP' || t === 'FIELD') return true;
+        if (typeof isST === 'function' && isST(c)) return true;
+        return false;
+      };
       var monsters = game.enemyHand.filter(function(c) {
-        if (!c || isST(c)) return false;
+        if (!c || isEnemySTCheck(c)) return false;
         var cName = c.name || c[0] || '';
         if (typeof isEgyptianGod === 'function' && isEgyptianGod(cName)) {
-          if (isGodBoss) return true; // Yugi, Kaiba y Marik no necesitan tributos
           var tributesAvailable = (game.enemy || []).filter(Boolean).length;
           if (tributesAvailable < 3) return false;
         }
@@ -19003,14 +19257,44 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       });
 
       if (monsters.length > 0) {
-        // Ordenar por ATK real descendente
+        // Prioridad inteligente en Mundo 4 (Zexal):
+        // Si tiene Goblindbergh o Tin Goldfish + otro Nivel 4 en mano, invocarlo PRIMERO para habilitar el combo Xyz legítimo!
+        var chosenBest = null;
+        if (isZexalCheck) {
+          var hasOtherLv4 = function(skipCard) {
+            return monsters.some(function(m) {
+              return m !== skipCard && Number(m.level || m[1] || 0) === 4;
+            });
+          };
+          var gobOrTin = monsters.find(function(m) {
+            var mn = String(m.name || m[0] || '').toLowerCase();
+            return (mn.includes('goblindbergh') || mn.includes('tin goldfish')) && hasOtherLv4(m);
+          });
+          if (gobOrTin) {
+            chosenBest = gobOrTin;
+          } else {
+            // Si tiene Kagetokage + otro Lv4, invocar el otro Lv4 de mayor ATK para disparar Kagetokage
+            var hasKage = monsters.some(function(m) { return String(m.name || m[0] || '').toLowerCase().includes('kagetokage'); });
+            if (hasKage) {
+              var nonKageLv4 = monsters.filter(function(m) {
+                return Number(m.level || m[1] || 0) === 4 && !String(m.name || m[0] || '').toLowerCase().includes('kagetokage');
+              });
+              if (nonKageLv4.length > 0) {
+                nonKageLv4.sort(function(a, b) { return (getCardStats(b).atk || 0) - (getCardStats(a).atk || 0); });
+                chosenBest = nonKageLv4[0];
+              }
+            }
+          }
+        }
+
+        // Ordenar por ATK real descendente como criterio general
         monsters.sort(function(a, b) {
           var aStats = getCardStats(a);
           var bStats = getCardStats(b);
           return (bStats.atk || 0) - (aStats.atk || 0);
         });
 
-        var best = monsters[0];
+        var best = chosenBest || monsters[0];
         var idx = game.enemyHand.indexOf(best);
         game.enemyHand.splice(idx, 1);
 
@@ -19030,7 +19314,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         var sAtk = Number(bestStats.atk || 0);
         var sDef = Number(bestStats.def || 0);
 
-        // Evaluar amenazas del jugador para decidir posición
+        // Evaluar amenazas del jugador para decidir posición (Agresiva cuando puede presionar, Prudente cuando está en desventaja)
         var playerMonsters = (game.field || []).filter(Boolean);
         var playerMaxAtk = 0;
         var canBeatAnyTarget = false;
@@ -19038,36 +19322,25 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         playerMonsters.forEach(function(pm) {
           var patk = typeof effectiveAtk === 'function' ? effectiveAtk(pm) : (pm.atk || 0);
           if (patk > playerMaxAtk) playerMaxAtk = patk;
-          if (pm.pos === 'ATK' && sAtk > patk) canBeatAnyTarget = true;
+          if (pm.pos === 'ATK' && sAtk >= patk) canBeatAnyTarget = true;
           else if (pm.pos === 'DEF' && sAtk > Number(pm.def || pm.tempDefense || 0)) canBeatAnyTarget = true;
         });
 
-        if (isGXOpponentDuel) {
-          // IA ULTRA AGRESIVA GX: Los duelistas de la Academia van a la ofensiva total
-          if (sAtk >= 400 || sAtk >= sDef) {
-            summoned.pos = 'ATK';
-          } else {
-            summoned.pos = 'DEF';
-          }
-        } else if (playerMonsters.length === 0) {
-          // Campo jugador vacío: atacar directamente a menos que sea extremadamente débil
-          if (sAtk >= 1000 || sAtk >= sDef) {
-            summoned.pos = 'ATK';
-          } else {
-            summoned.pos = 'DEF';
-          }
+        // Si tiene un combo Xyz/Synchro listo este turno (ej. Goblindbergh/Tin Goldfish/Kagetokage), invocar en ATK para habilitarlo
+        var willComboExtra = !!chosenBest;
+
+        if (playerMonsters.length === 0) {
+          // Campo jugador vacío: ¡AGRESIVO! atacar directamente salvo que ATK sea 0 y tenga mejor DEF
+          summoned.pos = (sAtk > 0 || sAtk >= sDef) ? 'ATK' : 'DEF';
+        } else if (willComboExtra || sAtk >= playerMaxAtk || canBeatAnyTarget) {
+          summoned.pos = 'ATK'; // Agresivo: puede destruir/presionar o evolucionar a Xyz/Synchro
         } else {
-          // El jugador tiene monstruos en campo:
-          // Si el monstruo invocado supera al más fuerte o puede destruir al menos a uno:
-          if (sAtk >= playerMaxAtk || canBeatAnyTarget) {
-            summoned.pos = 'ATK'; // Agresivo: busca combate
-          } else {
-            // Prudente: El jugador tiene monstruos superiores
-            summoned.pos = 'DEF';
-          }
+          // Prudente: el jugador controla monstruos claramente más fuertes -> defenderse
+          summoned.pos = (sDef >= sAtk || sAtk < playerMaxAtk) ? 'DEF' : 'ATK';
         }
 
         summoned.faceUp = true;
+        summoned.summonedTurn = game.turnNo;
         game.enemy[openSlot] = summoned;
         if (window.playSummonSound) window.playSummonSound();
         if (typeof log === 'function') log('El rival invoca a ' + (summoned.name || 'un monstruo') + ' en ' + (summoned.pos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + ' (' + sAtk + ' ATK / ' + sDef + ' DEF).');
@@ -19105,6 +19378,47 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         // Si es Mundo 3 o Mundo 4, verificar si ahora se puede invocar por Sincronía o Xyz
         if ((is5DCheck || isZexalCheck) && typeof window.aiExtraSummon === 'function') {
           try { window.aiExtraSummon(); } catch(_) {}
+        }
+
+        // F. EQUIPAR CARTAS DE EQUIPO REALES DE LA MANO TRAS LA INVOCACIÓN (ej. Xyz Unit, Axe of Despair, etc.)
+        for (var hEq = game.enemyHand.length - 1; hEq >= 0; hEq--) {
+          var eq2 = game.enemyHand[hEq];
+          if (!eq2) continue;
+          var eq2Name = String(eq2.name || eq2[0] || '');
+          var isEq2 = (eq2.kind === 'EQUIP' || eq2.type === 'EQUIP' || eq2.value === 'EQUIP' || (typeof isEquipSpell === 'function' && isEquipSpell(eq2)) || eq2Name.includes('Xyz Unit') || eq2Name.includes('Pendant') || eq2Name.includes('Treasure') || eq2Name.includes('Unicorn'));
+          if (!isEq2) continue;
+          var isDoN2 = eq2Name.includes('Double or Nothing') || eq2.value === 'DOUBLE_OR_NOTHING';
+          var isXyzUnit2 = eq2Name.includes('Xyz Unit') || eq2.value === 'XYZ_UNIT';
+          var targetEqMon = null, bestEqAtk = -1;
+          (game.enemy || []).forEach(function(mon) {
+            if (!mon) return;
+            var mn = String(mon.name || mon[0] || '').toLowerCase();
+            if (isDoN2 && !mn.includes('utopia')) return;
+            if (isXyzUnit2 && !(mon.kind === 'XYZ' || (window.isFieldMonsterXyz && window.isFieldMonsterXyz(mon)))) return;
+            var ma = Number(mon.atk || 0);
+            if (ma > bestEqAtk) { bestEqAtk = ma; targetEqMon = mon; }
+          });
+          if (!targetEqMon) continue;
+          game.enemyHand.splice(hEq, 1);
+          var tk2 = targetEqMon._equipToken109 || ('EQM109-' + Date.now() + '-' + Math.random());
+          targetEqMon._equipToken109 = tk2;
+          var boost2 = 500;
+          if (isDoN2) { boost2 = targetEqMon.atk || 2500; targetEqMon._cannotAttackDirect = true; targetEqMon._doubleOrNothingBoost = boost2; }
+          else if (isXyzUnit2) boost2 = Math.max(800, Number(targetEqMon.rank || 4) * 200);
+          else if (eq2Name === 'Axe of Despair' || eq2.value === 'AXE_DESPAIR') boost2 = 1000;
+          else if (eq2Name === 'Horn of the Unicorn' || eq2.value === 'HORN_UNICORN') boost2 = 700;
+          else if (eq2Name === 'United We Stand' || eq2.value === 'UNITED_WE_STAND') boost2 = 800;
+          var eqSlot2 = (game.enemyBack || []).findIndex(function(x) { return !x; });
+          if (eqSlot2 >= 0) {
+            game.enemyBack[eqSlot2] = Object.assign({}, eq2, { kind: 'EQUIP', type: 'EQUIP', set: false, faceUp: true, equipToken109: tk2, _targetMonster: targetEqMon, _appliedAtk109: boost2, _appliedDef109: 0, _isDoubleOrNothing: isDoN2 });
+          } else {
+            game.enemyGrave.push(Object.assign({}, eq2, { faceUp: true }));
+          }
+          targetEqMon.atk = (targetEqMon.atk || 0) + boost2;
+          targetEqMon.equip = (targetEqMon.equip || 0) + boost2;
+          if (typeof log === 'function') log('⚔️ ¡El rival equipa ' + eq2Name + ' a ' + (targetEqMon.name || 'su monstruo') + ' (+' + boost2 + ' ATK)!');
+          if (typeof duelToast === 'function') duelToast('⚔️ ¡El rival equipó ' + eq2Name + ' (+' + boost2 + ' ATK)!');
+          if (typeof render === 'function') render();
         }
       }
     }
@@ -20821,8 +21135,16 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     if (window.playSummonSound) window.playSummonSound();
     if (typeof render === 'function') render();
     if (typeof setDuelView === 'function') setDuelView('field');
-    if (typeof duelToast === 'function') duelToast('¡Invocación Especial! ' + (monster.name || name));
-    if (typeof log === 'function') log('INVOCACIÓN ESPECIAL → ' + (monster.name || name) + ' en casilla ' + (slot + 1) + '.');
+
+    window.promptSummonPosition(monster, 'INVOCACIÓN ESPECIAL (MANO)', function(chosenPos) {
+      monster.pos = chosenPos;
+      if (typeof render === 'function') render();
+      if (typeof window.checkSummonTraps === 'function') {
+        window.checkSummonTraps(monster, 'player', slot);
+      }
+      if (typeof duelToast === 'function') duelToast('¡Invocación Especial! ' + (monster.name || name) + ' (' + chosenPos + ')');
+      if (typeof log === 'function') log('INVOCACIÓN ESPECIAL → ' + (monster.name || name) + ' en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + ' (casilla ' + (slot + 1) + ').');
+    });
   };
 
   window.openSpecialSummonModal = function(options) {
@@ -22117,10 +22439,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         sc.summonedTurn = game.turnNo;
         game.field[slot] = sc;
 
-        if (typeof window.checkSummonTraps === 'function') {
-          window.checkSummonTraps(sc, 'player', slot);
-        }
-
         game.extraUsed = game.extraUsed || [];
         game.extraUsed.push(c.name);
         game.selected = [];
@@ -22131,15 +22449,24 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
         if (typeof render === 'function') render();
 
         var chaosReq = window.getChaosChangeRequirements ? window.getChaosChangeRequirements(sc) : null;
-        if (chaosReq && chaosReq.isChaos) {
-          if (typeof log === 'function') log('¡CAMBIO XYZ DEL CAOS! 🌌 ' + sc.name + ' (Rango ' + sc.rank + ') aparece sobreponiéndose sobre ' + matNames.join(', ') + ' con ' + sc.overlayUnits + ' Unidades de Sobreposición!');
-          if (typeof duelToast === 'function') duelToast('¡Cambio Xyz del Caos! ' + sc.name);
-        } else {
-          if (typeof log === 'function') log('¡INVOCACIÓN XYZ! 🌌 ' + sc.name + ' (Rango ' + sc.rank + ') aparece en el campo sobreponiendo ' + matNames.join(' + ') + '!');
-          if (typeof duelToast === 'function') duelToast('¡Invocación Xyz! ' + sc.name);
-        }
+        var xyzLabel = (chaosReq && chaosReq.isChaos) ? 'CAMBIO XYZ DEL CAOS (EXTRA DECK)' : 'INVOCACIÓN XYZ (EXTRA DECK)';
         if (window.playViolinClick) window.playViolinClick();
         if (window.playSummonSound) window.playSummonSound();
+
+        window.promptSummonPosition(sc, xyzLabel, function(chosenPos) {
+          sc.pos = chosenPos;
+          if (typeof render === 'function') render();
+          if (typeof window.checkSummonTraps === 'function') {
+            window.checkSummonTraps(sc, 'player', slot);
+          }
+          if (chaosReq && chaosReq.isChaos) {
+            if (typeof log === 'function') log('¡CAMBIO XYZ DEL CAOS! 🌌 ' + sc.name + ' (Rango ' + sc.rank + ') en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + ' sobreponiéndose sobre ' + matNames.join(', ') + ' con ' + sc.overlayUnits + ' Unidades de Sobreposición!');
+            if (typeof duelToast === 'function') duelToast('¡Cambio Xyz del Caos! ' + sc.name + ' (' + chosenPos + ')');
+          } else {
+            if (typeof log === 'function') log('¡INVOCACIÓN XYZ! 🌌 ' + sc.name + ' (Rango ' + sc.rank + ') en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + ' sobreponiendo ' + matNames.join(' + ') + '!');
+            if (typeof duelToast === 'function') duelToast('¡Invocación Xyz! ' + sc.name + ' (' + chosenPos + ')');
+          }
+        });
       });
       return;
     }
@@ -22176,10 +22503,6 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       sc.summonedTurn = game.turnNo;
       game.field[slot] = sc;
 
-      if (typeof window.checkSummonTraps === 'function') {
-        window.checkSummonTraps(sc, 'player', slot);
-      }
-
       game.extraUsed = game.extraUsed || [];
       game.extraUsed.push(c.name);
       game.selected = [];
@@ -22187,67 +22510,90 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       // Remover del Extra Deck del jugador
       game.extra.splice(i, 1);
 
-      // Disparar efectos de Invocación por Sincronía
-      if (sc.name === 'Junk Speeder' || sc.name.includes('Junk Speeder')) {
-        var summonedSyncs = [];
-        var usedLevels = new Set();
-        for (var dIdx = game.deck.length - 1; dIdx >= 0; dIdx--) {
-          var dCard = game.deck[dIdx];
-          if (dCard && (dCard.name || '').includes('Synchron') && window.isTunerMonster(dCard)) {
-            var dLvl = Number(dCard.level || dCard[1] || 0);
-            if (!usedLevels.has(dLvl)) {
-              var freeSlot = game.field.findIndex(function(x) { return !x; });
-              if (freeSlot >= 0) {
-                usedLevels.add(dLvl);
-                game.deck.splice(dIdx, 1);
-                var synMon = window.mk ? (window.mk(dCard) || Object.assign({}, dCard)) : Object.assign({}, dCard);
-                synMon.pos = 'DEF';
-                synMon.faceUp = true;
-                game.field[freeSlot] = synMon;
-                summonedSyncs.push(synMon.name || dCard.name);
+      if (typeof closePile === 'function') closePile();
+      if (typeof render === 'function') render();
+      if (window.playViolinClick) window.playViolinClick();
+      if (window.playSummonSound) window.playSummonSound();
+
+      window.promptSummonPosition(sc, 'INVOCACIÓN POR SINCRONÍA (EXTRA DECK)', function(chosenPos) {
+        sc.pos = chosenPos;
+        if (typeof render === 'function') render();
+        if (typeof log === 'function') log('¡INVOCACIÓN POR SINCRONÍA! ⭐ ' + sc.name + ' (Nv ' + sc.level + ') en ' + (chosenPos === 'ATK' ? 'ATAQUE' : 'DEFENSA') + ' enviando ' + matNames.join(' + ') + ' al Cementerio.');
+        if (typeof duelToast === 'function') duelToast('¡Sincronización! ' + sc.name + ' (' + chosenPos + ')');
+        if (typeof window.checkSummonTraps === 'function') {
+          window.checkSummonTraps(sc, 'player', slot);
+        }
+
+        // Disparar efectos de Invocación por Sincronía
+        if (sc.name === 'Junk Speeder' || sc.name.includes('Junk Speeder')) {
+          var summonedSyncs = [];
+          var summonedSyncObjs = [];
+          var usedLevels = new Set();
+          for (var dIdx = game.deck.length - 1; dIdx >= 0; dIdx--) {
+            var dCard = game.deck[dIdx];
+            if (dCard && (dCard.name || '').includes('Synchron') && window.isTunerMonster(dCard)) {
+              var dLvl = Number(dCard.level || dCard[1] || 0);
+              if (!usedLevels.has(dLvl)) {
+                var freeSlot = game.field.findIndex(function(x) { return !x; });
+                if (freeSlot >= 0) {
+                  usedLevels.add(dLvl);
+                  game.deck.splice(dIdx, 1);
+                  var synMon = window.mk ? (window.mk(dCard) || Object.assign({}, dCard)) : Object.assign({}, dCard);
+                  synMon.pos = 'DEF';
+                  synMon.faceUp = true;
+                  game.field[freeSlot] = synMon;
+                  summonedSyncs.push(synMon.name || dCard.name);
+                  summonedSyncObjs.push(synMon);
+                }
               }
             }
           }
+          if (summonedSyncs.length > 0) {
+            if (typeof render === 'function') render();
+            if (typeof log === 'function') log('¡Efecto de Junk Speeder! Invoca de modo especial desde el Deck: ' + summonedSyncs.join(', ') + '.');
+            if (typeof duelToast === 'function') duelToast('¡Junk Speeder invoca ' + summonedSyncs.length + ' Cantante(s)!');
+            summonedSyncObjs.forEach(function(smObj) {
+              window.promptSummonPosition(smObj, 'EFECTO JUNK SPEEDER (DECK)', function(posSM) {
+                smObj.pos = posSM;
+                if (typeof render === 'function') render();
+              });
+            });
+          }
+        } else if (sc.name === 'Formula Synchron' || sc.name.includes('Formula Synchron')) {
+          if (game.deck.length > 0) {
+            var drawn = game.deck.pop();
+            game.hand.push(drawn);
+            if (typeof log === 'function') log('¡Efecto de Formula Synchron! Robas ' + (drawn.name || '1 carta') + ' del Deck.');
+            if (typeof duelToast === 'function') duelToast('¡Formula Synchron roba 1 carta!');
+            if (typeof render === 'function') render();
+          }
         }
-        if (summonedSyncs.length > 0) {
-          if (typeof log === 'function') log('¡Efecto de Junk Speeder! Invoca de modo especial desde el Deck: ' + summonedSyncs.join(', ') + ' en Defensa.');
-          if (typeof duelToast === 'function') duelToast('¡Junk Speeder invoca ' + summonedSyncs.length + ' Cantante(s)!');
-        }
-      } else if (sc.name === 'Formula Synchron' || sc.name.includes('Formula Synchron')) {
-        if (game.deck.length > 0) {
-          var drawn = game.deck.pop();
-          game.hand.push(drawn);
-          if (typeof log === 'function') log('¡Efecto de Formula Synchron! Robas ' + (drawn.name || '1 carta') + ' del Deck.');
-          if (typeof duelToast === 'function') duelToast('¡Formula Synchron roba 1 carta!');
-        }
-      }
 
-      // Efecto de Stardust Trail (desde mano o cementerio al ser usado material de Sincronía)
-      var stardustTrailIdx = (game.hand || []).findIndex(function(x) { return x && ((x.name || '').includes('Stardust Trail') || (x.name || '').includes('Rastro de Polvo')); });
-      var inGraveTrail = false;
-      if (stardustTrailIdx < 0) {
-        stardustTrailIdx = (game.grave || []).findIndex(function(x) { return x && ((x.name || '').includes('Stardust Trail') || (x.name || '').includes('Rastro de Polvo')); });
-        inGraveTrail = (stardustTrailIdx >= 0);
-      }
-      if (stardustTrailIdx >= 0) {
-        var trailFreeSlot = game.field.findIndex(function(x) { return !x; });
-        if (trailFreeSlot >= 0) {
-          var trailCard = inGraveTrail ? game.grave.splice(stardustTrailIdx, 1)[0] : game.hand.splice(stardustTrailIdx, 1)[0];
-          var trailMon = window.mk ? (window.mk(trailCard) || Object.assign({}, trailCard)) : Object.assign({}, trailCard);
-          trailMon.pos = 'DEF';
-          trailMon.faceUp = true;
-          game.field[trailFreeSlot] = trailMon;
-          if (typeof log === 'function') log('¡Efecto de Stardust Trail! Se invoca de modo especial al campo en Defensa.');
-          if (typeof duelToast === 'function') duelToast('¡Stardust Trail invocado!');
+        // Efecto de Stardust Trail (desde mano o cementerio al ser usado material de Sincronía)
+        var stardustTrailIdx = (game.hand || []).findIndex(function(x) { return x && ((x.name || '').includes('Stardust Trail') || (x.name || '').includes('Rastro de Polvo')); });
+        var inGraveTrail = false;
+        if (stardustTrailIdx < 0) {
+          stardustTrailIdx = (game.grave || []).findIndex(function(x) { return x && ((x.name || '').includes('Stardust Trail') || (x.name || '').includes('Rastro de Polvo')); });
+          inGraveTrail = (stardustTrailIdx >= 0);
         }
-      }
-
-      if (typeof closePile === 'function') closePile();
-      if (typeof render === 'function') render();
-      if (typeof log === 'function') log('¡INVOCACIÓN POR SINCRONÍA! ⭐ ' + sc.name + ' (Nv ' + sc.level + ') invocada al campo enviando ' + matNames.join(' + ') + ' al Cementerio.');
-      if (typeof duelToast === 'function') duelToast('¡Sincronización! ' + sc.name);
-      if (window.playViolinClick) window.playViolinClick();
-      if (window.playSummonSound) window.playSummonSound();
+        if (stardustTrailIdx >= 0) {
+          var trailFreeSlot = game.field.findIndex(function(x) { return !x; });
+          if (trailFreeSlot >= 0) {
+            var trailCard = inGraveTrail ? game.grave.splice(stardustTrailIdx, 1)[0] : game.hand.splice(stardustTrailIdx, 1)[0];
+            var trailMon = window.mk ? (window.mk(trailCard) || Object.assign({}, trailCard)) : Object.assign({}, trailCard);
+            trailMon.pos = 'DEF';
+            trailMon.faceUp = true;
+            game.field[trailFreeSlot] = trailMon;
+            if (typeof render === 'function') render();
+            window.promptSummonPosition(trailMon, 'EFECTO STARDUST TRAIL (' + (inGraveTrail ? 'CEMENTERIO' : 'MANO') + ')', function(posTrail) {
+              trailMon.pos = posTrail;
+              if (typeof render === 'function') render();
+              if (typeof log === 'function') log('¡Efecto de Stardust Trail! Invocado de modo especial en ' + (posTrail === 'ATK' ? 'ATAQUE' : 'DEFENSA') + '.');
+              if (typeof duelToast === 'function') duelToast('¡Stardust Trail invocado (' + posTrail + ')!');
+            });
+          }
+        }
+      });
     });
   };
   try { extraClick = window.extraClick; } catch(_) {}
@@ -22881,16 +23227,9 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       JUPITER: 'JÚP.', SATURNO: 'SAT.', URANO: 'URANO', NEPTUNO: 'NEPT.', PLUTON: 'PLUTÓN'
     };
 
-    // 1. Limpiar .handSign102 (Signos en la parte inferior de las cartas de la mano)
-    document.querySelectorAll('.handSign102').forEach(function(el) {
-      var txt = (el.textContent || '').toUpperCase();
-      for (var k in labels) {
-        if (txt.includes(k) || txt.includes(labels[k].toUpperCase()) || (k === 'PLUTON' && txt.includes('PLUT')) || (k === 'JUPITER' && txt.includes('J'))) {
-          el.innerHTML = '<span class="sym" style="font-size:11px;line-height:1;margin-right:2px;">' + (syms[k] || '') + '</span><span>' + labels[k] + '</span>';
-          el.title = 'Signo: ' + labels[k];
-          break;
-        }
-      }
+    // 1. Limpiar/ocultar signos residuales (Signos Guardianes desactivados)
+    document.querySelectorAll('.handSign102, .handSigns102, .sign101badge, .guardianSignBattleBadge').forEach(function(el) {
+      el.remove();
     });
 
     // 2. Limpiar .posBadge (Posición de batalla)
@@ -25291,6 +25630,76 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       need = Math.max(0, 5 - (hand ? hand.length : 0));
     }
     g._turnStarts67[side] = n + 1;
+
+    // ROBO ESTRATÉGICO DE REMONTADA PARA LA IA (solo usando cartas reales de su propio Deck):
+    // Si el rival está perdiendo en LP o en control de campo, le sube al tope una buena carta de su propio mazo para que pueda salir a jugar.
+    if (side === 'enemy' && need > 0 && Array.isArray(deck) && deck.length > 1) {
+      try {
+        var pMonsNow = (g.field || []).filter(Boolean);
+        var eMonsNow = (g.enemy || []).filter(Boolean);
+        var pMaxAtkNow = pMonsNow.reduce(function(mx, m) { return Math.max(mx, Number((typeof effectiveAtk === 'function' ? effectiveAtk(m) : m.atk) || 0)); }, 0);
+        var eMaxAtkNow = eMonsNow.reduce(function(mx, m) { return Math.max(mx, Number((typeof effectiveAtk === 'function' ? effectiveAtk(m) : m.atk) || 0)); }, 0);
+        var isLosingLP = (Number(g.elp || 0) <= Number(g.plp || 0) - 1200) || (Number(g.elp || 0) <= 3500);
+        var isLosingBoard = (eMonsNow.length === 0 && pMonsNow.length > 0) || (pMaxAtkNow >= eMaxAtkNow + 600);
+
+        if (isLosingLP || isLosingBoard) {
+          var isDeckST = function(c) {
+            if (!c) return true;
+            var k = String(c.kind || '').toUpperCase();
+            var t = String(c.type || '').toUpperCase();
+            return k === 'SPELL' || k === 'TRAP' || k === 'EQUIP' || k === 'FIELD' || t === 'SPELL' || t === 'TRAP' || t === 'EQUIP' || t === 'FIELD' || (typeof isST === 'function' && isST(c));
+          };
+          var isDeckTrap = function(c) {
+            if (!c) return false;
+            var k = String(c.kind || '').toUpperCase();
+            var t = String(c.type || '').toUpperCase();
+            var cn = String(c.name || c[0] || '').toLowerCase();
+            return k === 'TRAP' || t === 'TRAP' || cn.includes('mirror force') || cn.includes('magic cylinder') || cn.includes('bottomless') || cn.includes('torrential') || cn.includes('sakuretsu') || cn.includes('negate attack') || cn.includes('widespread');
+          };
+          var handMonsCount = (hand || []).filter(function(c) { return c && !isDeckST(c); }).length;
+          var hasEnemyTrap = (g.enemyBack || []).some(function(b) { return b && b.set; }) || (hand || []).some(isDeckTrap);
+
+          var bestPickIdx = -1;
+          // 1) Si el jugador domina el campo, buscar carta de remontada real (Raigeki / Dark Hole / Monster Reborn / Soul Charge / Pot of Greed)
+          if (isLosingBoard && pMonsNow.length > 0) {
+            var comebackNames = ['raigeki', 'dark hole', 'monster reborn', 'renace al monstruo', 'soul charge', 'pot of greed'];
+            for (var ci = 0; ci < comebackNames.length && bestPickIdx < 0; ci++) {
+              bestPickIdx = deck.findIndex(function(c) { return c && String(c.name || c[0] || '').toLowerCase().includes(comebackNames[ci]); });
+            }
+          }
+          // 2) Si tiene pocos monstruos en mano, buscar un combo Xyz/Synchro o su monstruo más fuerte jugable del Deck
+          if (bestPickIdx < 0 && handMonsCount < 2) {
+            var starterNames = ['goblindbergh', 'kagetokage', 'tin goldfish', 'junk synchron', 'crimson resonator', 'cyber dragon'];
+            for (var si = 0; si < starterNames.length && bestPickIdx < 0; si++) {
+              bestPickIdx = deck.findIndex(function(c) { return c && !isDeckST(c) && String(c.name || c[0] || '').toLowerCase().includes(starterNames[si]); });
+            }
+            if (bestPickIdx < 0) {
+              var maxDAtk = -1;
+              for (var di = 0; di < deck.length; di++) {
+                var dc = deck[di];
+                if (!dc || isDeckST(dc)) continue;
+                var dName = dc.name || dc[0] || '';
+                if (typeof isEgyptianGod === 'function' && isEgyptianGod(dName) && eMonsNow.length < 3) continue;
+                var dAtk = Number((typeof getCardStats === 'function' ? getCardStats(dc).atk : dc.atk) || 0);
+                if (dAtk > maxDAtk) { maxDAtk = dAtk; bestPickIdx = di; }
+              }
+            }
+          }
+          // 3) Si no tiene ninguna trampa para defenderse, buscar una trampa defensiva de su Deck
+          if (bestPickIdx < 0 && !hasEnemyTrap) {
+            bestPickIdx = deck.findIndex(isDeckTrap);
+          }
+          // Subir la carta elegida al tope del deck (final del array para pop())
+          if (bestPickIdx >= 0 && bestPickIdx < deck.length - 1) {
+            var luckyCard = deck.splice(bestPickIdx, 1)[0];
+            deck.push(luckyCard);
+          }
+        }
+      } catch (drawErr) {
+        console.warn('[ComebackDraw]', drawErr);
+      }
+    }
+
     for (var k = 0; k < need; k++) {
       if (!deck || !deck.length) {
         if (typeof finishDeckOut67 === 'function') finishDeckOut67(side);

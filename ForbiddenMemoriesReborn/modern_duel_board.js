@@ -517,34 +517,89 @@
       background: rgba(20, 68, 70, 0.34) !important;
       border: 1px solid rgba(68, 154, 156, 0.28) !important;
     }
-    body #modernDuelBoard .mdb-gy-slot {
-      background: rgba(38, 44, 66, 0.26) !important;
-      border: 1px solid rgba(112, 128, 166, 0.22) !important;
+    body #modernDuelBoard .mdb-gy-slot,
+    body #modernDuelBoard .mdb-zone-gy {
+      background: linear-gradient(180deg, rgba(168, 56, 12, 0.42) 0%, rgba(74, 24, 8, 0.52) 100%) !important;
+      border: 2px solid #ff7a18 !important;
+      box-shadow: inset 0 0 14px rgba(255, 122, 24, 0.36), 0 0 10px rgba(255, 110, 20, 0.42) !important;
       cursor: pointer !important;
     }
-    body #modernDuelBoard .mdb-banish-slot {
-      background: rgba(32, 36, 56, 0.22) !important;
-      border: 1px solid rgba(100, 114, 154, 0.20) !important;
-      box-shadow: none !important;
+    body #modernDuelBoard .mdb-banish-slot,
+    body #modernDuelBoard .mdb-zone-banish {
+      background: linear-gradient(180deg, rgba(0, 148, 96, 0.38) 0%, rgba(6, 56, 44, 0.52) 100%) !important;
+      border: 2px solid #00f59b !important;
+      box-shadow: inset 0 0 14px rgba(0, 245, 155, 0.32), 0 0 10px rgba(0, 245, 155, 0.40) !important;
       cursor: pointer !important;
     }
 
-    body #modernDuelBoard .mdb-gy-slot:hover,
+    body #modernDuelBoard .mdb-gy-slot:hover {
+      border-color: #ffb347 !important;
+      box-shadow: inset 0 0 16px rgba(255, 150, 40, 0.5), 0 0 16px rgba(255, 130, 30, 0.75) !important;
+    }
     body #modernDuelBoard .mdb-banish-slot:hover {
-      border-color: rgba(120, 200, 240, 0.65) !important;
+      border-color: #6effc8 !important;
+      box-shadow: inset 0 0 16px rgba(0, 255, 170, 0.5), 0 0 16px rgba(0, 255, 170, 0.75) !important;
     }
 
     body #modernDuelBoard .mdb-slot-hint {
       position: relative;
       z-index: 2;
-      font-size: 9px;
-      font-weight: 800;
+      font-size: clamp(8.5px, 2.3vw, 11px);
+      font-weight: 900;
       letter-spacing: 0.08em;
-      color: rgba(190, 210, 230, 0.22);
+      color: rgba(255, 255, 255, 0.78);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
       pointer-events: none;
+    }
+    body #modernDuelBoard .mdb-gy-slot .mdb-slot-hint {
+      color: #ffbe76 !important;
+      text-shadow: 0 0 8px rgba(255, 122, 24, 0.85) !important;
+    }
+    body #modernDuelBoard .mdb-banish-slot .mdb-slot-hint {
+      color: #6effc8 !important;
+      text-shadow: 0 0 8px rgba(0, 245, 155, 0.85) !important;
     }
     body #modernDuelBoard .mdb-pile-slot.has-cards .mdb-slot-hint {
       display: none !important;
+    }
+
+    /* Vivid top identification pill on Deck, Extra Deck, Cementerio, Removidas */
+    body #modernDuelBoard .mdb-zone-tag {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 1.5px 2px;
+      font-size: clamp(6.5px, 1.85vw, 8.5px);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-align: center;
+      text-transform: uppercase;
+      line-height: 1.1;
+      z-index: 5;
+      pointer-events: none;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+    body #modernDuelBoard .mdb-tag-deck {
+      background: linear-gradient(90deg, rgba(0, 122, 215, 0.94), rgba(0, 180, 255, 0.94));
+      color: #ffffff;
+      border-bottom: 1px solid rgba(150, 235, 255, 0.85);
+    }
+    body #modernDuelBoard .mdb-tag-extra {
+      background: linear-gradient(90deg, rgba(156, 28, 198, 0.95), rgba(224, 64, 251, 0.95));
+      color: #ffffff;
+      border-bottom: 1px solid rgba(248, 175, 255, 0.85);
+    }
+    body #modernDuelBoard .mdb-tag-gy {
+      background: linear-gradient(90deg, rgba(208, 72, 12, 0.94), rgba(255, 128, 24, 0.94));
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255, 210, 145, 0.85);
+    }
+    body #modernDuelBoard .mdb-tag-banish {
+      background: linear-gradient(90deg, rgba(0, 148, 92, 0.94), rgba(0, 224, 144, 0.94));
+      color: #031d14;
+      text-shadow: none;
+      border-bottom: 1px solid rgba(160, 255, 220, 0.9);
     }
 
     body #modernDuelBoard .mdb-pile-art {
@@ -560,19 +615,47 @@
       opacity: 0.94;
     }
 
-    /* Card Back Piles (Deck & Extra Deck) */
+    /* Card Back Piles (Deck = Electric Blue, Extra Deck = Vivid Neon Magenta) */
     body #modernDuelBoard .mdb-cardback-slot {
-      background: rgba(30, 32, 50, 0.28) !important;
-      border: 1px solid rgba(196, 134, 86, 0.58) !important;
+      background: rgba(30, 32, 50, 0.34) !important;
+      border: 2px solid rgba(196, 134, 86, 0.65) !important;
       box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55) !important;
       cursor: pointer !important;
       display: flex !important;
       opacity: 1 !important;
     }
+    body #modernDuelBoard .mdb-zone-deck,
+    body #modernDuelBoard #playerDeckPile,
+    body #modernDuelBoard #enemyDeckPile {
+      background: linear-gradient(180deg, rgba(0, 125, 220, 0.34) 0%, rgba(6, 36, 78, 0.50) 100%) !important;
+      border: 2px solid #00d0ff !important;
+      box-shadow: inset 0 0 12px rgba(0, 208, 255, 0.34), 0 0 11px rgba(0, 190, 255, 0.45) !important;
+    }
+    body #modernDuelBoard .mdb-zone-extra,
+    body #modernDuelBoard #extraPile,
+    body #modernDuelBoard #enemyExtraPile {
+      background: linear-gradient(180deg, rgba(168, 32, 214, 0.36) 0%, rgba(46, 12, 68, 0.52) 100%) !important;
+      border: 2px solid #e040fb !important;
+      box-shadow: inset 0 0 12px rgba(224, 64, 251, 0.36), 0 0 11px rgba(210, 50, 245, 0.48) !important;
+    }
+    body #modernDuelBoard .mdb-zone-deck .mdb-count-badge {
+      border-color: #00d0ff !important;
+      color: #8eeeff !important;
+    }
+    body #modernDuelBoard .mdb-zone-extra .mdb-count-badge {
+      border-color: #e040fb !important;
+      color: #f7b2ff !important;
+    }
+    body #modernDuelBoard .mdb-zone-gy .mdb-count-badge {
+      border-color: #ff7a18 !important;
+      color: #ffd099 !important;
+    }
+    body #modernDuelBoard .mdb-zone-banish .mdb-count-badge {
+      border-color: #00f59b !important;
+      color: #8affd4 !important;
+    }
     body #modernDuelBoard .mdb-cardback-slot.mdb-empty-pile {
-      background: rgba(34, 38, 58, 0.22) !important;
-      border: 1px solid rgba(110, 126, 160, 0.20) !important;
-      box-shadow: none !important;
+      opacity: 0.72 !important;
     }
     body #modernDuelBoard .mdb-cardback-slot.mdb-empty-pile .mdb-cardback-img,
     body #modernDuelBoard .mdb-cardback-slot.mdb-empty-pile .mdb-count-badge {
@@ -790,15 +873,20 @@
     body #modernDuelBoard .mdb-field-stat-pill .s-def { color: #6cd4ff; }
     body #modernDuelBoard .mdb-field-stat-pill .s-def.boosted { color: #4dffb8; }
 
-    /* Keep Guardian Star badge tidy inside card bounds */
+    /* Guardian Star Signs completely hidden */
+    body #sign101Modal,
+    body .sign101badge,
+    body .signBadge101,
+    body .handSign102,
+    body .handSigns102,
+    body .guardianSignBattleBadge,
+    body .fusion102signs,
+    body .fusion104signs,
     body #modernDuelBoard .mdb-field-card .signBadge101,
     body #modernDuelBoard .mdb-field-card [class*="signBadge"] {
-      top: 2px !important;
-      right: 2px !important;
-      width: 15px !important;
-      height: 15px !important;
-      font-size: 9px !important;
-      line-height: 15px !important;
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
     }
 
     body #modernDuelBoard .mdb-set-tag {

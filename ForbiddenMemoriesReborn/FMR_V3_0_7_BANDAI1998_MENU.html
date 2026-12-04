@@ -1,4 +1,4 @@
-<!doctype html>
+function missingPlayer(){ return null; }<!doctype html>
 <html lang="es"><head><meta charset="UTF-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0"><meta http-equiv="Expires" content="0"><meta http-equiv="Pragma" content="no-cache"><title>Forbidden Memories Reborn - Web Test V2.9.28 REFRESH</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#15110d;color:#eee;font-family:system-ui,Arial,sans-serif;touch-action:manipulation}.wrap{max-width:1100px;margin:auto;padding:10px}.top{display:flex;justify-content:space-between;gap:8px;align-items:center}.lp{font-weight:800;font-size:18px}.board{background:linear-gradient(#30251a,#20170f);border:2px solid #80643c;border-radius:12px;padding:10px;box-shadow:0 8px 30px #0008;display:grid;grid-template-columns:92px minmax(0,1fr) 92px;gap:10px;align-items:stretch}.boardCenter{min-width:0}.zones{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.zone{height:68px;border:1px dashed #8c7048;border-radius:8px;background:#0003;display:flex;align-items:center;justify-content:center;position:relative}.zone small{opacity:.35}.rowTitle{font-size:9px;letter-spacing:.08em;opacity:.55;margin:5px 0 3px;text-align:center}.backrow .zone{height:68px}.backrow .card{font-size:9px;min-height:0}.deckPile .pileLabel{font-size:9px}.pileCount{display:block;font-size:8px;opacity:.75;margin-top:2px}.card{width:100%;height:100%;border-radius:7px;border:2px solid #bda66e;background:linear-gradient(145deg,#443a2b,#201b15);padding:5px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px;cursor:pointer;user-select:none}.card.monster{background:linear-gradient(145deg,#493a25,#1d1710)}.card.selected{outline:3px solid #f4d35e;transform:translateY(-3px)}.name{font-weight:800;font-size:12px}.stats{font-weight:700}.mid{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:8px 0}.log{height:70px;overflow:auto;background:#090807aa;border:1px solid #57452d;border-radius:8px;padding:6px;font-size:12px}.btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}.btn{border:1px solid #a48750;background:#302719;color:#fff;border-radius:8px;padding:10px 12px;font-weight:700}.btn:active{transform:scale(.97)}.hand{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}.hand .card{min-height:135px}.section{margin-top:7px;font-size:12px;opacity:.75}.mode{font-size:13px;text-align:center}.disabled{opacity:.45;pointer-events:none}@media(max-width:650px){.zone{height:58px}.backrow .zone{height:58px}.hand .card{min-height:120px}.name{font-size:10px}.card{font-size:9px}.mid{grid-template-columns:1fr}.log{height:55px}.lp{font-size:15px}.btn{padding:9px 10px;font-size:12px}}
@@ -109,19 +109,22 @@
   <div class="mdb-grid-stage">
     <div id="mdbTurnWatermark" class="mdb-turn-watermark">YOUR TURN</div>
     <div class="mdb-grid" id="mdbGrid7x5">
-      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot" id="enemyDeckPile" title="Deck del rival">
+      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot mdb-zone-deck" id="enemyDeckPile" title="Deck del rival">
         <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Deck" />
+        <span class="mdb-zone-tag mdb-tag-deck">DECK</span>
         <span class="mdb-count-badge" id="enemyDeckCount">0</span>
       </div>
       <div id="enemyBack" class="zones backrow mdb-row-5 mdb-row-opp-st"></div>
-      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot" id="enemyExtraPile" onclick="openPile('enemyExtra')" title="Extra Deck del rival">
+      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot mdb-zone-extra" id="enemyExtraPile" onclick="openPile('enemyExtra')" title="Extra Deck del rival">
         <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Extra" />
+        <span class="mdb-zone-tag mdb-tag-extra">EXTRA</span>
         <span class="mdb-count-badge" id="enemyExtraCount">0</span>
       </div>
 
-      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot" id="enemyGravePile" onclick="openPile('enemyGrave')" title="Cementerio del rival">
+      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot mdb-zone-gy" id="enemyGravePile" onclick="openPile('enemyGrave')" title="Cementerio del rival">
         <div class="mdb-pile-art" id="enemyGraveTopArt"></div>
-        <span class="mdb-slot-hint">GY</span>
+        <span class="mdb-zone-tag mdb-tag-gy">CEM</span>
+        <span class="mdb-slot-hint">CEM</span>
         <span class="mdb-count-badge mdb-badge-zero-hide" id="enemyGraveCount">0</span>
       </div>
       <div id="enemy" class="zones mdb-row-5 mdb-row-opp-mon"></div>
@@ -129,8 +132,9 @@
         <div class="mdb-pile-art" id="enemyFieldArt"></div>
       </div>
 
-      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot" id="enemyBanishedPile" onclick="openPile('enemyBanished')" title="Removidas del rival">
+      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot mdb-zone-banish" id="enemyBanishedPile" onclick="openPile('enemyBanished')" title="Removidas del rival">
         <div class="mdb-pile-art" id="enemyBanishedTopArt"></div>
+        <span class="mdb-zone-tag mdb-tag-banish">REM</span>
         <span class="mdb-slot-hint">REM</span>
         <span class="mdb-count-badge mdb-badge-zero-hide" id="enemyBanishedCount">0</span>
       </div>
@@ -143,8 +147,9 @@
           <div id="mdbTurnPill" class="mdb-turn-pill">Turno 1 · Tú</div>
         </div>
       </div>
-      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot" id="playerBanishedPile" onclick="openPile('banished')" title="Tus cartas removidas">
+      <div class="mdb-slot mdb-pile-slot pile banishedPile mdb-banish-slot mdb-zone-banish" id="playerBanishedPile" onclick="openPile('banished')" title="Tus cartas removidas">
         <div class="mdb-pile-art" id="playerBanishedTopArt"></div>
+        <span class="mdb-zone-tag mdb-tag-banish">REM</span>
         <span class="mdb-slot-hint">REM</span>
         <span class="mdb-count-badge mdb-badge-zero-hide" id="banishedCount">0</span>
       </div>
@@ -153,19 +158,22 @@
         <div class="mdb-pile-art" id="playerFieldArt"></div>
       </div>
       <div id="player" class="zones mdb-row-5 mdb-row-ply-mon"></div>
-      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot" id="playerGravePile" onclick="openPile('grave')" title="Tu Cementerio">
+      <div class="mdb-slot mdb-pile-slot pile gravePile mdb-gy-slot mdb-zone-gy" id="playerGravePile" onclick="openPile('grave')" title="Tu Cementerio">
         <div class="mdb-pile-art" id="playerGraveTopArt"></div>
-        <span class="mdb-slot-hint">GY</span>
+        <span class="mdb-zone-tag mdb-tag-gy">CEM</span>
+        <span class="mdb-slot-hint">CEM</span>
         <span class="mdb-count-badge mdb-badge-zero-hide" id="graveCount">0</span>
       </div>
 
-      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot" id="extraPile" onclick="openPile('extra')" title="Tu Extra Deck">
+      <div class="mdb-slot mdb-pile-slot pile extraPile mdb-cardback-slot mdb-zone-extra" id="extraPile" onclick="openPile('extra')" title="Tu Extra Deck">
         <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Extra" />
+        <span class="mdb-zone-tag mdb-tag-extra">EXTRA</span>
         <span class="mdb-count-badge" id="extraCount">0</span>
       </div>
       <div id="playerBack" class="zones backrow mdb-row-5 mdb-row-ply-st"></div>
-      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot" id="playerDeckPile" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()" title="Tu Deck">
+      <div class="mdb-slot mdb-pile-slot pile deckPile mdb-cardback-slot mdb-zone-deck" id="playerDeckPile" onclick="if(window.playPhaseSound)window.playPhaseSound();draw()" title="Tu Deck">
         <img src="assets/card_back.jpg" class="mdb-cardback-img" alt="Deck" />
+        <span class="mdb-zone-tag mdb-tag-deck">DECK</span>
         <span class="mdb-count-badge" id="deckCount">0</span>
       </div>
     </div>
@@ -5763,7 +5771,7 @@ body.view-hand .actionBtns > button:nth-child(2){display:inline-flex!important}
   function missingPlayer(){
     return playerEntries().find(e=>{const s=ensureSigns(e.card);return s.length>=2&&!e.card.activeSign;})||null;
   }
-  function hasMissingPlayer(){return !!missingPlayer();}
+  function hasMissingPlayer(){return false;}
 
   function ensureUI(){
     if(document.getElementById('sign101Modal'))return;
@@ -5772,7 +5780,7 @@ body.view-hand .actionBtns > button:nth-child(2){display:inline-flex!important}
     document.body.appendChild(d);
   }
   function hideUI(){const d=document.getElementById('sign101Modal');if(d)d.classList.add('hidden');}
-  function openChoice(entry){
+  function openChoice(entry){ return; /* Signos Guardianes desactivados */
     if(!entry||!stillPresent(entry))return;
     const signs=ensureSigns(entry.card);if(signs.length<2)return;
     ensureUI();pending=entry;
@@ -5821,17 +5829,11 @@ body.view-hand .actionBtns > button:nth-child(2){display:inline-flex!important}
     let b=zone.querySelector(':scope > .sign101badge');if(!b){b=document.createElement('div');b.className='sign101badge';zone.appendChild(b);}
     b.textContent=(SYMBOL[card.activeSign]||'�S�');b.title='Signo Guardián: '+(LABEL[card.activeSign]||card.activeSign);
   }
-  function paintBadges(){
-    if(typeof game==='undefined'||!game)return;
-    const p=document.querySelectorAll('#player>.zone'),e=document.querySelectorAll('#enemy>.zone'),x=document.querySelectorAll('#sharedLink>.zone');
-    p.forEach((z,i)=>badgeFor(z,game.field&&game.field[i]));
-    e.forEach((z,i)=>badgeFor(z,game.enemy&&game.enemy[i]));
-    x.forEach((z,i)=>badgeFor(z,(game.linkZones&&game.linkZones[i])||(game.enemyLinkZones&&game.enemyLinkZones[i])));
-  }
+  function paintBadges(){ document.querySelectorAll(".sign101badge").forEach(b=>b.remove()); }
 
   /* El panel muestra ambos signos y también cuál quedó activo. */
   const prevInfo=window.updateCardInfo;
-  if(typeof prevInfo==='function'){
+  if(false && typeof prevInfo==="function"){
     window.updateCardInfo=function(){
       const r=prevInfo.apply(this,arguments);
       try{
@@ -5982,13 +5984,10 @@ body.view-hand #hand .card.monster.fusionPartner102:before{content:'COMBINA';pos
     const partners=new Set();
     if(focus!=null)opts.filter(o=>o.ids.includes(focus)).forEach(o=>o.ids.forEach(i=>{if(i!==focus)partners.add(i);}));
 
-    document.querySelectorAll('#hand .card.monster[data-index]').forEach(card=>{
+    document.querySelectorAll("#hand .card.monster[data-index]").forEach(card=>{
       const i=Number(card.dataset.index),c=game.hand[i];if(!c)return;
-      let row=card.querySelector('.handSigns102');
-      if(!row){row=document.createElement('div');row.className='handSigns102';const meta=card.querySelector('.cardMeta');if(meta)meta.insertAdjacentElement('afterend',row);else{const stats=card.querySelector('.stats');if(stats)stats.insertAdjacentElement('beforebegin',row);else card.appendChild(row);}}
-      const ss=signsOf(c);
-      row.innerHTML=ss.map(s=>'<span class="handSign102" title="Signo disponible: '+(LABEL[s]||s)+'"><span class="sym">'+(SYMBOL[s]||'�S�')+'</span><span>'+(LABEL[s]||s)+'</span></span>').join('');
-      card.classList.toggle('fusionPartner102',partners.has(i));
+      const oldRow=card.querySelector(".handSigns102");if(oldRow)oldRow.remove();
+      card.classList.toggle("fusionPartner102",partners.has(i));
     });
 
     const btn=document.getElementById('fusionBtn');
@@ -7688,8 +7687,8 @@ body[data-phase106="EP"] #epBtn{
     const name=c.name||c[0]||'Monstruo',level=c.level||c[1]||0,type=c.type||c[2]||'�',attr=c.attr||c[3]||'�';
     const a=atk111(c,s.side),d=def111(c,s.side),pos=c.kind==='LINK'?'ATK':(c.pos||'ATK');
     const stars=c.kind==='LINK'?('LINK '+level):('��&'.repeat(Math.max(0,Math.min(12,Number(level)||0)))+' ('+level+')');
-    const meta=window.FMR_CARD_META&&window.FMR_CARD_META[name];const signs=meta&&meta.sign1?((window.FMR_SIGN_SYMBOL&&window.FMR_SIGN_SYMBOL[meta.sign1]||'')+' '+meta.sign1+' / '+(window.FMR_SIGN_SYMBOL&&window.FMR_SIGN_SYMBOL[meta.sign2]||'')+' '+meta.sign2):'';
-    const active=c.activeSign||c.guardianSign||'';
+    const signs="";
+    const active="";
     let extra='';
     if(s.side==='player'){
       const eqs=equipsFor111('player',c);
