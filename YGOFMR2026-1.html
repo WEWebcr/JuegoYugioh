@@ -36554,18 +36554,70 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       pointer-events: none;
     }
 
-    body #modernDuelBoard #extraPile.extraReady {
-      border: 2px solid #00f5a0 !important;
-      box-shadow: 0 0 16px rgba(0, 245, 160, 0.85) !important;
-      animation: mdbExtraPulse 1.3s ease-in-out infinite alternate !important;
+    /* Automatic glowing Extra Deck & Extra Monster Zones when Synchro / Xyz is ready! */
+    body #modernDuelBoard #extraPile.extraReady,
+    body.world-3 #modernDuelBoard #extraPile.extraReady,
+    body.world-4 #modernDuelBoard #extraPile.extraReady {
+      border: 2px solid #00ff9d !important;
+      box-shadow: 0 0 18px rgba(0, 255, 157, 0.95), inset 0 0 12px rgba(0, 255, 157, 0.45) !important;
+      animation: mdbExtraPulse 1.1s ease-in-out infinite alternate !important;
+      z-index: 6 !important;
     }
     body.world-4 #modernDuelBoard #extraPile.extraReady {
-      border-color: #ffd700 !important;
-      box-shadow: 0 0 16px rgba(255, 215, 0, 0.9) !important;
+      border: 2px solid #ffd700 !important;
+      box-shadow: 0 0 20px rgba(255, 215, 0, 1), inset 0 0 12px rgba(255, 215, 0, 0.45) !important;
+      animation: mdbExtraPulseGold 1.1s ease-in-out infinite alternate !important;
+    }
+    body #modernDuelBoard #extraPile.extraReady::after {
+      content: '⚡ EXTRA';
+      position: absolute;
+      left: 1px;
+      right: 1px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(5, 22, 18, 0.92);
+      border-top: 1px solid #00ff9d;
+      border-bottom: 1px solid #00ff9d;
+      color: #7dffcc;
+      font-size: clamp(7px, 2vw, 9.5px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-align: center;
+      padding: 2px 0;
+      z-index: 5;
+      pointer-events: none;
+      text-shadow: 0 0 6px rgba(0, 255, 157, 0.85);
+    }
+    body.world-4 #modernDuelBoard #extraPile.extraReady::after {
+      content: '⚡ XYZ';
+      background: rgba(26, 18, 4, 0.92);
+      border-color: #ffd700;
+      color: #ffe566;
+      text-shadow: 0 0 6px rgba(255, 215, 0, 0.9);
+    }
+    body #modernDuelBoard #sharedLink .extraLinkZone.mdb-emz-ready {
+      border: 2px solid #4dffcc !important;
+      background: rgba(28, 128, 168, 0.46) !important;
+      box-shadow: 0 0 18px rgba(77, 255, 204, 0.85), inset 0 0 16px rgba(77, 255, 204, 0.35) !important;
+      cursor: pointer !important;
+      animation: mdbEmzPulse 1.15s ease-in-out infinite alternate !important;
+    }
+    body.world-4 #modernDuelBoard #sharedLink .extraLinkZone.mdb-emz-ready {
+      border: 2px solid #ffd700 !important;
+      background: rgba(110, 88, 22, 0.42) !important;
+      box-shadow: 0 0 18px rgba(255, 215, 0, 0.85), inset 0 0 16px rgba(255, 215, 0, 0.32) !important;
     }
     @keyframes mdbExtraPulse {
-      from { box-shadow: 0 0 8px rgba(0, 245, 160, 0.5); }
-      to { box-shadow: 0 0 20px rgba(0, 245, 160, 1); }
+      from { transform: scale(1); box-shadow: 0 0 10px rgba(0, 255, 157, 0.65); }
+      to { transform: scale(1.05); box-shadow: 0 0 24px rgba(0, 255, 157, 1); }
+    }
+    @keyframes mdbExtraPulseGold {
+      from { transform: scale(1); box-shadow: 0 0 10px rgba(255, 215, 0, 0.7); }
+      to { transform: scale(1.05); box-shadow: 0 0 24px rgba(255, 215, 0, 1); }
+    }
+    @keyframes mdbEmzPulse {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.3); }
     }
 
     /* Circular Dark Count Badge (matches 35, 15, 15, 36) */
@@ -37505,9 +37557,34 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       pill.classList.toggle('opp-turn', isOppTurn);
     }
 
-    var isClassicWorld = (g._currentWorld === 1 || g._currentWorld === 2 || (!g._currentWorld && window.currentWorld !== 3 && window.currentWorld !== 4));
-    var plyExtra = isClassicWorld ? [] : (g.extra || []);
-    var oppExtra = isClassicWorld ? [] : (g.enemyExtra || g.extra || []);
+    var isWorld3 = (g._currentWorld === 3 || window.currentWorld === 3);
+    var isWorld4 = (g._currentWorld === 4 || window.currentWorld === 4);
+    var isExtraWorld = isWorld3 || isWorld4;
+
+    // Auto-hydrate Extra Deck in World 3 / World 4 so Extra Zone lights up immediately without needing to tap it first!
+    if (isExtraWorld && (!Array.isArray(g.extra) || g.extra.length === 0)) {
+      try {
+        var curKey = window.activeAccount ? ('FMR_SAVE_' + window.activeAccount) : 'FMR_REBORN_STORY_V3000';
+        var rawSave = localStorage.getItem(curKey) || localStorage.getItem('FMR_REBORN_STORY_V3000');
+        var sUser = rawSave ? JSON.parse(rawSave) : (window.memorySave || null);
+        var savedEx = null;
+        if (isWorld4) {
+          savedEx = (sUser && sUser.decksMundo4 && Array.isArray(sUser.decksMundo4['Extra']) && sUser.decksMundo4['Extra'].length > 0)
+            ? sUser.decksMundo4['Extra']
+            : (typeof window.generateZexalExtraDeck === 'function' ? window.generateZexalExtraDeck() : []);
+        } else if (isWorld3) {
+          savedEx = (sUser && sUser.decksMundo3 && Array.isArray(sUser.decksMundo3['Extra']) && sUser.decksMundo3['Extra'].length > 0)
+            ? sUser.decksMundo3['Extra']
+            : (typeof window.generate5DExtraDeck === 'function' ? window.generate5DExtraDeck() : []);
+        }
+        if (Array.isArray(savedEx) && savedEx.length > 0 && typeof window.resolveGameCard === 'function') {
+          g.extra = savedEx.map(window.resolveGameCard).filter(Boolean);
+        }
+      } catch(_) {}
+    }
+
+    var plyExtra = isExtraWorld ? (g.extra || []) : [];
+    var oppExtra = isExtraWorld ? (g.enemyExtra || g.extra || []) : [];
 
     updatePileVisual('enemyDeckPile', null, 'enemyDeckCount', g.enemyDeck, true);
     updatePileVisual('playerDeckPile', null, 'deckCount', g.deck, true);
@@ -37517,6 +37594,41 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     updatePileVisual('playerGravePile', 'playerGraveTopArt', 'graveCount', g.grave, false);
     updatePileVisual('enemyBanishedPile', 'enemyBanishedTopArt', 'enemyBanishedCount', g.enemyBanished, false);
     updatePileVisual('playerBanishedPile', 'playerBanishedTopArt', 'banishedCount', g.banished, false);
+
+    // Automatically light up Extra Deck AND Extra Monster Zones whenever Synchro / Xyz summon is available!
+    var extraReadyNow = false;
+    if (isExtraWorld && g.turn === 'player' && !g.duelOver && Array.isArray(g.extra) && g.extra.length > 0) {
+      try {
+        var canSyn = (typeof window.canPlayerSynchroSummonAny === 'function' && window.canPlayerSynchroSummonAny());
+        var canXyz = (typeof window.canPlayerXyzSummonAny === 'function' && window.canPlayerXyzSummonAny());
+        var canAny = (typeof window.extraEligible === 'function' && g.extra.some(function(ec) { return ec && window.extraEligible(ec); }));
+        extraReadyNow = !!(canSyn || canXyz || canAny);
+      } catch(_) {}
+    }
+    var extraPileEl = document.getElementById('extraPile');
+    if (extraPileEl) extraPileEl.classList.toggle('extraReady', extraReadyNow);
+    var enemyExtraPileEl = document.getElementById('enemyExtraPile');
+    if (enemyExtraPileEl) enemyExtraPileEl.classList.remove('extraReady');
+
+    var emzSlots = document.querySelectorAll('#sharedLink .extraLinkZone');
+    emzSlots.forEach(function(slot) {
+      slot.classList.toggle('mdb-emz-ready', extraReadyNow);
+      if (extraReadyNow && !slot.querySelector('.mdb-field-card')) {
+        slot.onclick = function() {
+          if (typeof window.openPile === 'function') window.openPile('extra');
+        };
+      } else if (!slot.querySelector('.mdb-field-card')) {
+        slot.onclick = null;
+      }
+    });
+
+    var xyzBtnEl = document.getElementById('xyzSummonBtn');
+    if (xyzBtnEl && isWorld4) {
+      var canXyzNow = (g.turn === 'player' && !g.duelOver && typeof window.canPlayerXyzSummonAny === 'function' && window.canPlayerXyzSummonAny());
+      xyzBtnEl.disabled = !canXyzNow;
+      xyzBtnEl.classList.toggle('disabled', !canXyzNow);
+      xyzBtnEl.classList.toggle('xyzReady', canXyzNow);
+    }
 
     var pFieldArt = document.getElementById('playerFieldArt');
     if (pFieldArt) {
@@ -37700,12 +37812,53 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
   };
 
   // 7. HOOK RENDER LOOP TO KEEP MODERN BOARD ALWAYS SYNCED
+  function syncExtraReadyLive() {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g) return;
+    var isWorld3 = (g._currentWorld === 3 || window.currentWorld === 3);
+    var isWorld4 = (g._currentWorld === 4 || window.currentWorld === 4);
+    var isExtraWorld = isWorld3 || isWorld4;
+    var extraReadyNow = false;
+    if (isExtraWorld && g.turn === 'player' && !g.duelOver && Array.isArray(g.extra) && g.extra.length > 0) {
+      try {
+        var canSyn = (typeof window.canPlayerSynchroSummonAny === 'function' && window.canPlayerSynchroSummonAny());
+        var canXyz = (typeof window.canPlayerXyzSummonAny === 'function' && window.canPlayerXyzSummonAny());
+        var canAny = (typeof window.extraEligible === 'function' && g.extra.some(function(ec) { return ec && window.extraEligible(ec); }));
+        extraReadyNow = !!(canSyn || canXyz || canAny);
+      } catch(_) {}
+    }
+    var extraPileEl = document.getElementById('extraPile');
+    if (extraPileEl) extraPileEl.classList.toggle('extraReady', extraReadyNow);
+    var enemyExtraPileEl = document.getElementById('enemyExtraPile');
+    if (enemyExtraPileEl) enemyExtraPileEl.classList.remove('extraReady');
+    document.querySelectorAll('#sharedLink .extraLinkZone').forEach(function(slot) {
+      slot.classList.toggle('mdb-emz-ready', extraReadyNow);
+      if (extraReadyNow && !slot.querySelector('.mdb-field-card')) {
+        slot.onclick = function() { if (typeof window.openPile === 'function') window.openPile('extra'); };
+      } else if (!slot.querySelector('.mdb-field-card')) {
+        slot.onclick = null;
+      }
+    });
+    var xyzBtnEl = document.getElementById('xyzSummonBtn');
+    if (xyzBtnEl && isWorld4) {
+      var canXyzNow = (g.turn === 'player' && !g.duelOver && typeof window.canPlayerXyzSummonAny === 'function' && window.canPlayerXyzSummonAny());
+      xyzBtnEl.disabled = !canXyzNow;
+      xyzBtnEl.classList.toggle('disabled', !canXyzNow);
+      xyzBtnEl.classList.toggle('xyzReady', canXyzNow);
+    }
+  }
+  window.updateExtraReady = syncExtraReadyLive;
+  try { updateExtraReady = syncExtraReadyLive; } catch(_) {}
+
   function syncActiveDuelClass() {
     var w = document.getElementById('duelBoardWrapper');
     var inMenu = !!(document.getElementById('custom-main-menu') || document.getElementById('map-container-overlay') || document.getElementById('custom-shop-menu'));
     var isVisible = !!(w && w.style.display !== 'none' && window.getComputedStyle(w).display !== 'none' && !inMenu);
     if (document.body) {
       document.body.classList.toggle('mdb-active-duel', isVisible);
+    }
+    if (isVisible) {
+      try { syncExtraReadyLive(); } catch(_) {}
     }
   }
 
