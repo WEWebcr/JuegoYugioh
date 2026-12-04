@@ -12679,7 +12679,7 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
       kite: ['Galaxy-Eyes Photon Dragon', 'Photon Thrasher', 'Photon Crusher', 'Photon Vanisher'],
       trey: ['Chronomaly Crystal Bones', 'Chronomaly Crystal Skull', 'Chronomaly Golden Jet', 'Chronomaly Nebra Disk'],
       quattro: ['Gimmick Puppet Dreary Doll', 'Gimmick Puppet Magnet Doll', 'Gimmick Puppet Scissor Arms', 'Junk Puppet'],
-      mizar: ['Parsec, the Interstellar Dragon', 'Schwarzschild Limit Dragon', 'Radius, the Half-Moon Dragon', 'Mirror Force'],
+      mizar: ['Parsec, the Interstellar Dragon', 'Radius, the Half-Moon Dragon', 'Galaxy-Eyes Photon Dragon', 'Photon Thrasher'],
       vector: ['Goblindbergh', 'Umbral Horror Ghoul', 'Kagetokage', 'Mirror Force'],
       yuma: ['Goblindbergh', 'Kagetokage', 'Gagaga Magician', 'Mirror Force'],
 
@@ -12737,9 +12737,8 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
 
         var aceCard = null;
         if (dIdx >= 0) {
+          // Solo usar cartas REALES que existan dentro del Deck del rival (nunca inventar cartas fantasma 0/0 sin imagen)
           aceCard = g.enemyDeck.splice(dIdx, 1)[0];
-        } else if (typeof cardResolver === 'function') {
-          aceCard = cardResolver(aceName);
         }
 
         if (aceCard) {

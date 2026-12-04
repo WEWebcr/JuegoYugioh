@@ -21924,7 +21924,7 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
       kite: ['Galaxy-Eyes Photon Dragon', 'Photon Thrasher', 'Photon Crusher', 'Photon Vanisher'],
       trey: ['Chronomaly Crystal Bones', 'Chronomaly Crystal Skull', 'Chronomaly Golden Jet', 'Chronomaly Nebra Disk'],
       quattro: ['Gimmick Puppet Dreary Doll', 'Gimmick Puppet Magnet Doll', 'Gimmick Puppet Scissor Arms', 'Junk Puppet'],
-      mizar: ['Parsec, the Interstellar Dragon', 'Schwarzschild Limit Dragon', 'Radius, the Half-Moon Dragon', 'Mirror Force'],
+      mizar: ['Parsec, the Interstellar Dragon', 'Radius, the Half-Moon Dragon', 'Galaxy-Eyes Photon Dragon', 'Photon Thrasher'],
       vector: ['Goblindbergh', 'Umbral Horror Ghoul', 'Kagetokage', 'Mirror Force'],
       yuma: ['Goblindbergh', 'Kagetokage', 'Gagaga Magician', 'Mirror Force'],
 
@@ -21982,9 +21982,8 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
 
         var aceCard = null;
         if (dIdx >= 0) {
+          // Solo usar cartas REALES que existan dentro del Deck del rival (nunca inventar cartas fantasma 0/0 sin imagen)
           aceCard = g.enemyDeck.splice(dIdx, 1)[0];
-        } else if (typeof cardResolver === 'function') {
-          aceCard = cardResolver(aceName);
         }
 
         if (aceCard) {
@@ -37549,6 +37548,200 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       box-sizing: border-box;
     }
 
+    /* ================= LIVE CARD INFO PANEL (Desktop side box + Mobile/Compact top card bar) ================= */
+    #mdbLiveCardInfo {
+      position: fixed;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: clamp(205px, 20vw, 260px);
+      max-height: 80dvh;
+      z-index: 65;
+      background: linear-gradient(180deg, rgba(16, 22, 38, 0.96) 0%, rgba(9, 13, 24, 0.97) 100%);
+      border: 1.5px solid rgba(0, 212, 255, 0.52);
+      border-radius: 13px;
+      padding: 11px;
+      box-sizing: border-box;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.85), 0 0 18px rgba(0, 200, 255, 0.18);
+      backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      color: #eef5ff;
+      overflow-y: auto;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    body.mdb-active-duel #mdbLiveCardInfo {
+      display: flex;
+    }
+    body.mdb-active-duel #mdbLiveCardInfo.mdb-info-closed {
+      display: none !important;
+    }
+    #mdbLiveCardInfo .mdb-lci-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      border-bottom: 1px solid rgba(100, 185, 225, 0.22);
+      padding-bottom: 5px;
+    }
+    #mdbLiveCardInfo .mdb-lci-label {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #66e8ff;
+      text-transform: uppercase;
+    }
+    #mdbLiveCardInfo .mdb-lci-actions {
+      display: flex;
+      gap: 4px;
+    }
+    #mdbLiveCardInfo .mdb-lci-btn {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(120, 200, 240, 0.35);
+      color: #e6f4ff;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      line-height: 1.25;
+    }
+    #mdbLiveCardInfo .mdb-lci-btn:hover {
+      background: rgba(0, 200, 255, 0.25);
+      border-color: #66e8ff;
+    }
+    #mdbLiveCardInfo .mdb-lci-body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      text-align: center;
+    }
+    #mdbLiveCardInfo .mdb-lci-art {
+      width: 132px;
+      aspect-ratio: 59 / 86;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 217, 102, 0.55);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+      background: #060912;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    #mdbLiveCardInfo .mdb-lci-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #mdbLiveCardInfo .mdb-lci-info {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    #mdbLiveCardInfo .mdb-lci-name {
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #ffd966;
+      line-height: 1.2;
+      word-break: break-word;
+    }
+    #mdbLiveCardInfo .mdb-lci-meta {
+      font-size: 10.5px;
+      color: #9ec4e2;
+      font-weight: 700;
+    }
+    #mdbLiveCardInfo .mdb-lci-stats {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(5, 9, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    #mdbLiveCardInfo .mdb-lci-desc {
+      width: 100%;
+      background: rgba(6, 10, 18, 0.78);
+      border: 1px solid rgba(100, 175, 215, 0.22);
+      border-radius: 7px;
+      padding: 7px 8px;
+      font-size: 11px;
+      line-height: 1.38;
+      color: #d8e7f7;
+      text-align: left;
+      max-height: 145px;
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+    #mdbLiveCardInfo .mdb-lci-empty {
+      padding: 20px 8px;
+      font-size: 11.5px;
+      color: #8aa5c2;
+      text-align: center;
+      line-height: 1.45;
+    }
+
+    /* Compact floating banner mode on narrower viewports (< 1020px: phones, tablets, narrow windows) */
+    @media (max-width: 1020px) {
+      #mdbLiveCardInfo {
+        left: 50%;
+        top: calc(max(6px, env(safe-area-inset-top)) + 42px);
+        transform: translateX(-50%);
+        width: min(94vw, 450px);
+        max-height: 132px;
+        padding: 7px 9px;
+        gap: 4px;
+        border-radius: 11px;
+        overflow: hidden;
+      }
+      body.mdb-active-duel #mdbLiveCardInfo.mdb-info-empty {
+        display: none !important;
+      }
+      #mdbLiveCardInfo .mdb-lci-head {
+        padding-bottom: 3px;
+      }
+      #mdbLiveCardInfo .mdb-lci-body {
+        flex-direction: row;
+        align-items: flex-start;
+        text-align: left;
+        gap: 9px;
+      }
+      #mdbLiveCardInfo .mdb-lci-art {
+        width: 54px;
+      }
+      #mdbLiveCardInfo .mdb-lci-info {
+        align-items: flex-start;
+        gap: 2px;
+      }
+      #mdbLiveCardInfo .mdb-lci-name {
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+      #mdbLiveCardInfo .mdb-lci-meta {
+        font-size: 10px;
+      }
+      #mdbLiveCardInfo .mdb-lci-stats {
+        padding: 1.5px 7px;
+        font-size: 11px;
+      }
+      #mdbLiveCardInfo .mdb-lci-desc {
+        padding: 4px 6px;
+        font-size: 10.5px;
+        line-height: 1.3;
+        max-height: 44px;
+      }
+    }
+
     /* ================= SHORT LANDSCAPE MOBILE OPTIMIZATION ================= */
     @media (orientation: landscape) and (max-height: 540px) {
       body #modernDuelBoard.board {
@@ -37971,9 +38164,12 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
 
     var infoBtn = document.getElementById('mdbCardInfoBtn');
     if (infoBtn) {
-      var hasSel = Array.isArray(g.selected) && g.selected.length > 0;
+      var hasSel = (Array.isArray(g.selected) && g.selected.length > 0) || !!window._mdbLastInspectedCard;
       infoBtn.disabled = !hasSel;
       infoBtn.classList.toggle('disabled', !hasSel);
+    }
+    if (typeof window.syncLiveCardInfoFromSelection === 'function') {
+      try { window.syncLiveCardInfoFromSelection(); } catch(_) {}
     }
 
     var actionBar = document.querySelector('#modernDuelBoard .btns.actionBtns');
@@ -38127,16 +38323,184 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
 
   window.openSelectedCardInspector = function() {
     var g = (typeof game !== 'undefined' && game) ? game : window.game;
-    if (!g || !Array.isArray(g.selected) || g.selected.length === 0) return;
-    var pick = g.selected[g.selected.length - 1];
-    if (!pick) return;
-    var z = pick[0], idx = pick[1];
-    if (z === 'h' && g.hand && g.hand[idx]) {
-      window.openCardInspectorModal(g.hand[idx]);
-    } else {
-      window.openFieldCardInspector(z, idx);
+    if (g && Array.isArray(g.selected) && g.selected.length > 0) {
+      var pick = g.selected[g.selected.length - 1];
+      if (pick) {
+        var z = pick[0], idx = pick[1];
+        if (z === 'h' && g.hand && g.hand[idx]) {
+          window.openCardInspectorModal(g.hand[idx]);
+          return;
+        } else {
+          window.openFieldCardInspector(z, idx);
+          return;
+        }
+      }
+    }
+    if (window._mdbLastInspectedCard) {
+      window.openCardInspectorModal(window._mdbLastInspectedCard);
     }
   };
+
+  // 6B. LIVE CARD INFO PANEL (Always-ready side box on desktop + compact floating box on tap in narrow screens)
+  function ensureLiveCardInfoPanel() {
+    var panel = document.getElementById('mdbLiveCardInfo');
+    if (panel) return panel;
+    panel = document.createElement('div');
+    panel.id = 'mdbLiveCardInfo';
+    panel.className = 'mdb-info-empty';
+    panel.innerHTML =
+      '<div class="mdb-lci-head">' +
+        '<span class="mdb-lci-label">📋 INFO DE CARTA</span>' +
+        '<div class="mdb-lci-actions">' +
+          '<button type="button" class="mdb-lci-btn" id="mdbLciExpandBtn" title="Ver en grande">🔍 VER</button>' +
+          '<button type="button" class="mdb-lci-btn" id="mdbLciCloseBtn" title="Ocultar">✕</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mdb-lci-body" id="mdbLciBody">' +
+        '<div class="mdb-lci-empty">Toca o pasa el cursor sobre cualquier carta del campo o tu mano para ver su imagen, ATK/DEF y efecto.</div>' +
+      '</div>';
+    document.body.appendChild(panel);
+    var closeBtn = document.getElementById('mdbLciCloseBtn');
+    if (closeBtn) {
+      closeBtn.onclick = function(ev) {
+        ev.stopPropagation();
+        panel.classList.add('mdb-info-closed');
+      };
+    }
+    var expBtn = document.getElementById('mdbLciExpandBtn');
+    if (expBtn) {
+      expBtn.onclick = function(ev) {
+        ev.stopPropagation();
+        if (window._mdbLastInspectedCard) {
+          window.openCardInspectorModal(window._mdbLastInspectedCard);
+        }
+      };
+    }
+    return panel;
+  }
+
+  function resolveCardByZoneIndex(zone, idx) {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g) return null;
+    var i = Number(idx);
+    if (zone === 'h') return g.hand && g.hand[i];
+    if (zone === 'f') return g.field && g.field[i];
+    if (zone === 'e') return g.enemy && g.enemy[i];
+    if (zone === 'l') return g.linkZones && g.linkZones[i];
+    if (zone === 'el') return g.enemyLinkZones && g.enemyLinkZones[i];
+    if (zone === 'b' || zone === 'pb') return g.playerBack && g.playerBack[i];
+    if (zone === 'eb') return g.enemyBack && g.enemyBack[i];
+    return null;
+  }
+
+  window.updateMdbLiveCardInfo = function(card, zone, forceOpen) {
+    var panel = ensureLiveCardInfoPanel();
+    var body = document.getElementById('mdbLciBody');
+    if (!panel || !body) return;
+
+    if (!card) {
+      panel.classList.add('mdb-info-empty');
+      body.innerHTML = '<div class="mdb-lci-empty">Toca o pasa el cursor sobre cualquier carta del campo o tu mano para ver su imagen, ATK/DEF y efecto.</div>';
+      return;
+    }
+
+    var isHiddenEnemy = (zone === 'e' || zone === 'el' || zone === 'eb') && (card.faceDown || card.faceDownSet103 || card.set);
+    if (forceOpen) panel.classList.remove('mdb-info-closed');
+    panel.classList.remove('mdb-info-empty');
+
+    if (isHiddenEnemy) {
+      window._mdbLastInspectedCard = null;
+      body.innerHTML =
+        '<div class="mdb-lci-art"><img src="' + CARD_BACK_SRC + '" alt="Carta oculta" /></div>' +
+        '<div class="mdb-lci-info">' +
+          '<div class="mdb-lci-name">Carta Boca Abajo</div>' +
+          '<div class="mdb-lci-meta">Carta oculta del rival</div>' +
+          '<div class="mdb-lci-desc">Su información se revelará cuando sea volteada o activada.</div>' +
+        '</div>';
+      return;
+    }
+
+    window._mdbLastInspectedCard = card;
+    var infoBtn = document.getElementById('mdbCardInfoBtn');
+    if (infoBtn) {
+      infoBtn.disabled = false;
+      infoBtn.classList.remove('disabled');
+    }
+
+    var name = card.name || card[0] || 'Carta';
+    var meta = (typeof window.getCardMetadata === 'function') ? window.getCardMetadata(name) : null;
+    var cd = Array.isArray(window.CARDS_DATA) ? window.CARDS_DATA.find(function(x) { return x && x.name === name; }) : null;
+    var imgSrc = resolveModernCardImg(card);
+    var isSTCard = (typeof isST === 'function' && isST(card)) || (card.kind === 'SPELL' || card.kind === 'TRAP' || card.kind === 'EQUIP' || card.kind === 'FIELD');
+    var kind = card.kind || (cd && cd.kind) || (isSTCard ? 'MAGIA' : 'MONSTRUO');
+    var type = card.type || card[2] || (cd && cd.type) || (meta && meta.type) || '';
+    var attr = card.attr || card[3] || (cd && cd.attr) || (meta && meta.attr) || '';
+    var level = card.rank || card.level || card[1] || (cd && (cd.rank || cd.level)) || 0;
+    var atk = (typeof window.effectiveAtk === 'function' && !isSTCard) ? window.effectiveAtk(card) : (card.atk !== undefined ? card.atk : (card[4] !== undefined ? card[4] : (cd && cd.atk || 0)));
+    var def = card.kind === 'LINK' ? 'LINK' : (Number(card.def !== undefined ? card.def : (card[5] !== undefined ? card[5] : (cd && cd.def || 0))) + Number(card.tempDefense || 0) + Number(card.tempBoostDef || 0));
+    var desc = card.text || card.desc || (cd && (cd.text || cd.desc)) || (meta && meta.desc) || 'Carta clásica de Yu-Gi-Oh! Forbidden Memories Reborn.';
+    var metaLine = isSTCard
+      ? kind
+      : ('[' + (type || 'Monstruo') + (attr ? ' · ' + attr : '') + ']' + (level ? ' · ' + (card.kind === 'XYZ' ? '★ Rango ' : '★ Nv. ') + level : ''));
+
+    body.innerHTML =
+      '<div class="mdb-lci-art" id="mdbLciArtClick" title="Toca para ampliar">' +
+        (imgSrc ? '<img src="' + imgSrc + '" alt="' + name.replace(/"/g, '&quot;') + '" />' : '<div class="mdb-fallback-card"><div class="mdb-fallback-name">' + name + '</div></div>') +
+      '</div>' +
+      '<div class="mdb-lci-info">' +
+        '<div class="mdb-lci-name">' + name + '</div>' +
+        '<div class="mdb-lci-meta">' + metaLine + '</div>' +
+        (!isSTCard ? '<div class="mdb-lci-stats"><span style="color:#ffd966;">⚔ ' + atk + '</span><span style="color:#6cd4ff;">🛡 ' + def + '</span></div>' : '') +
+        '<div class="mdb-lci-desc">' + desc + '</div>' +
+      '</div>';
+
+    var artClick = document.getElementById('mdbLciArtClick');
+    if (artClick) {
+      artClick.onclick = function() {
+        window.openCardInspectorModal(card);
+      };
+    }
+  };
+
+  window.syncLiveCardInfoFromSelection = function() {
+    var g = (typeof game !== 'undefined' && game) ? game : window.game;
+    if (!g) return;
+    if (Array.isArray(g.selected) && g.selected.length > 0) {
+      var pick = g.selected[g.selected.length - 1];
+      if (pick) {
+        var c = resolveCardByZoneIndex(pick[0], pick[1]);
+        if (c) {
+          window.updateMdbLiveCardInfo(c, pick[0], false);
+          return;
+        }
+      }
+    }
+    ensureLiveCardInfoPanel();
+  };
+
+  // Show card info immediately on ANY click (including enemy monsters in M1!) or desktop hover
+  document.addEventListener('click', function(ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('#modernDuelBoard [data-zone][data-index]') : null;
+    if (!el) return;
+    var z = el.getAttribute('data-zone');
+    var idx = el.getAttribute('data-index');
+    var card = resolveCardByZoneIndex(z, idx);
+    if (card) {
+      window.updateMdbLiveCardInfo(card, z, true);
+    }
+  }, true);
+
+  document.addEventListener('mouseover', function(ev) {
+    if (window.innerWidth <= 1020) return;
+    var el = ev.target && ev.target.closest ? ev.target.closest('#modernDuelBoard [data-zone][data-index]') : null;
+    if (!el) return;
+    var z = el.getAttribute('data-zone');
+    var idx = el.getAttribute('data-index');
+    var card = resolveCardByZoneIndex(z, idx);
+    if (card) {
+      window.updateMdbLiveCardInfo(card, z, false);
+    }
+  }, true);
 
   // 7. HOOK RENDER LOOP TO KEEP MODERN BOARD ALWAYS SYNCED
   function syncExtraReadyLive() {
