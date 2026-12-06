@@ -1593,6 +1593,13 @@ app.post('/api/deck/:character', requireAdmin, (req, res) => {
 
 
 
+// ── Módulo de Correcciones e Incidentes con IA (Solo Admin) ────────
+try {
+  require('./admin_ai_fixes.js')(app, { ROOT, requireAdmin, GITHUB_REPO, GITHUB_TOKEN });
+} catch (aiFixErr) {
+  console.warn('[AdminFixes] No se pudo cargar admin_ai_fixes.js:', aiFixErr.message);
+}
+
 // ── Estado de Base de Datos  GET /api/db-status ────────────────────
 app.get('/api/db-status', async (req, res) => {
   try {

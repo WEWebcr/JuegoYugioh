@@ -50,3 +50,5 @@ android/*.keystore
 
 scripts/upload_release_apk.js
 
+
+data/admin_ai_config.json

@@ -288,9 +288,15 @@ try {
 } catch(e) {
     console.log('modern_duel_board.js not found');
 }
+let adminFixPatch = '';
+try {
+    adminFixPatch = fs.readFileSync(path.join(ROOT, 'ForbiddenMemoriesReborn', 'admin_fix_module.js'), 'utf8');
+} catch(e) {
+    console.log('admin_fix_module.js not found');
+}
 
 // 5. Append patch cleanly at end of HTML
-let outHtml = html + '\n<script>\nwindow.CUSTOM_LOCAL_IMAGES = ' + JSON.stringify(customImages) + ';\nwindow.CARD_MAPPINGS = ' + JSON.stringify(mappings) + ';\nwindow.CARDS_DATA = ' + JSON.stringify(cardsData) + ';\nwindow.CHARACTER_DECKS = ' + JSON.stringify(characterDecks) + ';\n</script>\n<script>\n' + patch + '\n</script>\n<script>\n' + mobilePatch + '\n</script>\n<script>\n' + modernBoardPatch + '\n</script>\n';
+let outHtml = html + '\n<script>\nwindow.CUSTOM_LOCAL_IMAGES = ' + JSON.stringify(customImages) + ';\nwindow.CARD_MAPPINGS = ' + JSON.stringify(mappings) + ';\nwindow.CARDS_DATA = ' + JSON.stringify(cardsData) + ';\nwindow.CHARACTER_DECKS = ' + JSON.stringify(characterDecks) + ';\n</script>\n<script>\n' + patch + '\n</script>\n<script>\n' + mobilePatch + '\n</script>\n<script>\n' + modernBoardPatch + '\n</script>\n<script>\n' + adminFixPatch + '\n</script>\n';
 
 fs.writeFileSync(path.join(ROOT, 'YGOFMR2026-1.html'), outHtml);
 console.log('Build V6 successful! Output size: ' + outHtml.length + ' bytes');

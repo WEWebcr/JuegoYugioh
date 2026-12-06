@@ -133,6 +133,7 @@ textarea{resize:vertical;min-height:60px}
   <div class="tab" onclick="showTab('saves')">Partidas</div>
   <div class="tab" onclick="showTab('users')">Usuarios & Regalías</div>
   <div class="tab" onclick="showTab('wallpaper')">🖼️ Pantalla Principal</div>
+  <div class="tab" onclick="showTab('fixes')">🛠️ Correcciones IA</div>
 </div>
 
 <!-- PANEL 1: CATALOGO DE CARTAS Y TIENDA -->
@@ -570,6 +571,72 @@ textarea{resize:vertical;min-height:60px}
   </div>
 </div>
 
+<!-- PANEL 6: MÓDULO DE CORRECCIONES CON IA (SOLO ADMIN) -->
+<div class="panel" id="panel-fixes">
+  <h2>🛠️ MÓDULO DE CORRECCIONES E INCIDENTES CON IA (SOLO ADMIN)</h2>
+  <div class="msg" id="fixesMsg"></div>
+
+  <div class="grid" style="margin-bottom:18px;">
+    <!-- Reportar nuevo incidente con imagen -->
+    <div class="card">
+      <h2 style="font-size:1rem;">📸 REPORTAR NUEVO INCIDENTE</h2>
+      <label>Imagen / Captura de pantalla (archivo o pega con Ctrl+V)</label>
+      <input type="file" id="fixImageFile" accept="image/*" onchange="handleFixImagePicked(this)">
+      <img id="fixImagePreview" style="display:none;max-height:190px;max-width:100%;margin-top:8px;border-radius:6px;border:1px solid #ffd700;background:#050510;" alt="Vista previa">
+      <div class="flex" style="margin-top:6px;">
+        <div style="flex:1;">
+          <label>Mundo</label>
+          <select id="fixWorld">
+            <option value="Mundo 1">Mundo 1 (Clásico)</option>
+            <option value="Mundo 2 (GX)">Mundo 2 (GX)</option>
+            <option value="Mundo 3 (5D's)">Mundo 3 (5D's)</option>
+            <option value="Mundo 4 (Zexal)">Mundo 4 (Zexal)</option>
+            <option value="General">General / Menú</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label>Rival / Pantalla</label>
+          <input id="fixOpponent" placeholder="Ej: Zane, Mizar, Vector, Tienda...">
+        </div>
+      </div>
+      <label>Descripción del incidente *</label>
+      <textarea id="fixDescription" style="min-height:92px;" placeholder="Ej: En Mundo GX las cartas SET dicen LISTA pero el botón ACTIVAR aparece deshabilitado..."></textarea>
+      <div class="flex" style="margin-top:12px;">
+        <button class="btn btn-gold" id="btnSubmitFixIncident" onclick="submitAdminIncident()">🤖 Reportar y Corregir con IA</button>
+        <button class="btn btn-blue" onclick="loadAdminFixes()">🔄 Actualizar Lista</button>
+      </div>
+    </div>
+
+    <!-- Configuración IA + Hotfixes Activos en Vivo -->
+    <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <h2 style="font-size:1rem;">🤖 MOTOR DE IA (GOOGLE GEMINI VISION)</h2>
+        <div id="aiConfigStatus" style="font-size:.85rem;padding:8px 10px;border-radius:6px;background:#0d1324;border:1px solid #334;color:#ccc;margin-bottom:8px;">Verificando configuración...</div>
+        <label>Gemini API Key (obtén una gratis en aistudio.google.com)</label>
+        <input id="aiGeminiKeyInput" type="password" placeholder="AIzaSy... (dejar vacío para mantener la actual)">
+        <label>Modelo Gemini</label>
+        <select id="aiGeminiModelSelect">
+          <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado · Visión + Código)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash (Rápido)</option>
+        </select>
+        <button class="btn btn-purple" style="margin-top:10px;" onclick="saveAiConfig()">💾 Guardar Configuración IA</button>
+      </div>
+
+      <div style="border-top:1px solid #333;padding-top:12px;">
+        <h2 style="font-size:1rem;margin-bottom:8px;">⚡ HOTFIXES ACTIVOS EN VIVO (WEB + APK)</h2>
+        <div style="font-size:.78rem;color:#aaa;margin-bottom:8px;">Los parches activos se descargan y aplican automáticamente al abrir el juego, sin tener que recompilar el APK.</div>
+        <div id="activeHotfixesList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Historial de incidentes -->
+  <div class="card">
+    <h2 style="font-size:1rem;">📋 HISTORIAL DE INCIDENTES Y CORRECCIONES IA</h2>
+    <div id="incidentsList" style="display:flex;flex-direction:column;gap:14px;"></div>
+  </div>
+</div>
+
 <script>
 var allCards = [];
 var currentDeck = [];
@@ -652,13 +719,14 @@ function initAdmin() {
 }
 
 function showTab(name) {
-  var tabs = ['cards','decks','saves','users','wallpaper'];
+  var tabs = ['cards','decks','saves','users','wallpaper','fixes'];
   document.querySelectorAll('.tab').forEach(function(t,i){ t.classList.toggle('active', tabs[i]===name); });
   document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('active', p.id==='panel-'+name); });
   if(name==='decks'){ loadAllCards().then(function(){ renderDeckCatalog(); loadCharDeck(); }); }
   if(name==='saves') loadSaves();
   if(name==='users') loadUsers();
   if(name==='wallpaper') loadWallpapers();
+  if(name==='fixes') loadAdminFixes();
 }
 
 // ── PANTALLA PRINCIPAL / WALLPAPERS ──────────────────────────────
@@ -1561,6 +1629,290 @@ async function promptBroadcastReward(filterType) {
 
 function closeModal(id) {
   document.getElementById(id).style.display = 'none';
+}
+
+// ── MÓDULO DE CORRECCIONES CON IA (SOLO ADMIN) ──────────────────
+var _fixImageBase64 = '';
+
+function showFixesMsg(type, text) {
+  var el = document.getElementById('fixesMsg');
+  if (!el) return;
+  el.className = 'msg ' + type;
+  el.textContent = text;
+}
+
+function handleFixImagePicked(input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  compressFixImage(file);
+}
+
+function compressFixImage(file) {
+  var reader = new FileReader();
+  reader.onload = function(ev) {
+    var img = new Image();
+    img.onload = function() {
+      var maxDim = 1280;
+      var w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else { w = Math.round(w * maxDim / h); h = maxDim; }
+      }
+      var cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      _fixImageBase64 = cv.toDataURL('image/jpeg', 0.82);
+      var prev = document.getElementById('fixImagePreview');
+      if (prev) { prev.src = _fixImageBase64; prev.style.display = 'block'; }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+document.addEventListener('paste', function(ev) {
+  var panel = document.getElementById('panel-fixes');
+  if (!panel || !panel.classList.contains('active')) return;
+  var items = ev.clipboardData && ev.clipboardData.items;
+  if (!items) return;
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].type && items[i].type.indexOf('image/') === 0) {
+      compressFixImage(items[i].getAsFile());
+      showFixesMsg('ok', '📸 Captura pegada desde el portapapeles.');
+      break;
+    }
+  }
+});
+
+async function loadAdminFixes() {
+  try {
+    var [cfgRes, incRes] = await Promise.all([
+      fetch('/api/admin/ai-config', { headers: adminHeaders() }),
+      fetch('/api/admin/incidents', { headers: adminHeaders() })
+    ]);
+    var cfg = await cfgRes.json();
+    var data = await incRes.json();
+
+    var statusEl = document.getElementById('aiConfigStatus');
+    if (statusEl && cfg.ok) {
+      if (cfg.configured) {
+        statusEl.style.borderColor = '#2ea043';
+        statusEl.style.color = '#7ee787';
+        statusEl.innerHTML = '✅ <b>Gemini Vision Activo</b> · Clave: ' + cfg.maskedKey + ' · Modelo: ' + cfg.model + ' (origen: ' + cfg.source + ')';
+      } else {
+        statusEl.style.borderColor = '#d29922';
+        statusEl.style.color = '#ffd770';
+        statusEl.innerHTML = '⚠️ <b>API Key no configurada.</b> Pega tu GEMINI_API_KEY abajo para que la IA analice capturas y genere correcciones automáticas.';
+      }
+      var selM = document.getElementById('aiGeminiModelSelect');
+      if (selM && cfg.model) selM.value = cfg.model;
+    }
+
+    if (data.ok) {
+      renderHotfixesList(data.hotfixes || []);
+      renderIncidentsList(data.incidents || []);
+    }
+  } catch (err) {
+    showFixesMsg('err', 'Error cargando módulo de correcciones: ' + err.message);
+  }
+}
+
+async function saveAiConfig() {
+  var key = (document.getElementById('aiGeminiKeyInput').value || '').trim();
+  var model = document.getElementById('aiGeminiModelSelect').value;
+  try {
+    var r = await fetch('/api/admin/ai-config', {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ geminiApiKey: key, model: model })
+    });
+    var d = await r.json();
+    if (d.ok) {
+      document.getElementById('aiGeminiKeyInput').value = '';
+      showFixesMsg('ok', '✅ Configuración de IA guardada correctamente.');
+      loadAdminFixes();
+    } else {
+      showFixesMsg('err', d.error || 'No se pudo guardar.');
+    }
+  } catch (err) {
+    showFixesMsg('err', 'Error: ' + err.message);
+  }
+}
+
+async function submitAdminIncident() {
+  var desc = (document.getElementById('fixDescription').value || '').trim();
+  if (!desc) return showFixesMsg('err', 'Escribe la descripción del incidente.');
+  var btn = document.getElementById('btnSubmitFixIncident');
+  btn.disabled = true;
+  showFixesMsg('ok', '🤖 Enviando reporte e imagen a la IA... espera unos segundos...');
+  try {
+    var r = await fetch('/api/admin/incidents', {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        description: desc,
+        imageBase64: _fixImageBase64,
+        world: document.getElementById('fixWorld').value,
+        opponent: (document.getElementById('fixOpponent').value || '').trim(),
+        autoAnalyze: true
+      })
+    });
+    var d = await r.json();
+    if (!d.ok) {
+      showFixesMsg('err', d.error || 'Error al guardar incidente.');
+    } else {
+      document.getElementById('fixDescription').value = '';
+      document.getElementById('fixImageFile').value = '';
+      var prev = document.getElementById('fixImagePreview');
+      if (prev) { prev.src = ''; prev.style.display = 'none'; }
+      _fixImageBase64 = '';
+      if (d.aiError === 'NO_API_KEY') {
+        showFixesMsg('ok', '✅ Incidente guardado (' + d.incident.id + '). Configura tu GEMINI_API_KEY para habilitar el análisis automático.');
+      } else if (d.aiError) {
+        showFixesMsg('err', 'Incidente guardado (' + d.incident.id + '), pero error de IA: ' + d.aiError);
+      } else {
+        showFixesMsg('ok', '✅ Incidente ' + d.incident.id + ' analizado por IA. Revisa el diagnóstico abajo y presiona "Aplicar en Vivo".');
+      }
+      loadAdminFixes();
+    }
+  } catch (err) {
+    showFixesMsg('err', 'Error de conexión: ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function escapeHtmlFix(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderHotfixesList(list) {
+  var host = document.getElementById('activeHotfixesList');
+  if (!host) return;
+  if (!list.length) {
+    host.innerHTML = '<div style="color:#888;font-size:.82rem;">No hay hotfixes creados todavía.</div>';
+    return;
+  }
+  host.innerHTML = list.map(function(hf) {
+    return '<div style="background:#101426;border:1px solid ' + (hf.enabled ? '#2ea043' : '#555') + ';border-radius:6px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+      '<div style="min-width:0;">' +
+        '<div style="font-weight:700;font-size:.84rem;color:' + (hf.enabled ? '#7ee787' : '#aaa') + ';">' + (hf.enabled ? '🟢 ACTIVO' : '⚪ INACTIVO') + ' · ' + escapeHtmlFix(hf.title) + '</div>' +
+        '<div style="font-size:.72rem;color:#888;">' + escapeHtmlFix(hf.id) + ' · ' + new Date(hf.updatedAt || hf.createdAt).toLocaleString() + '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;flex-shrink:0;">' +
+        '<button class="btn btn-sm ' + (hf.enabled ? 'btn-red' : 'btn-green') + '" onclick="toggleHotfix(\'' + hf.id + '\')">' + (hf.enabled ? '⏪ Desactivar' : '▶ Activar') + '</button>' +
+        '<button class="btn btn-sm btn-red" onclick="deleteHotfix(\'' + hf.id + '\')">🗑️</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderIncidentsList(list) {
+  var host = document.getElementById('incidentsList');
+  if (!host) return;
+  if (!list.length) {
+    host.innerHTML = '<div style="color:#888;font-size:.85rem;">No hay incidentes reportados todavía. Puedes reportar uno aquí o desde el botón 🛠️ FIX IA dentro del juego.</div>';
+    return;
+  }
+  host.innerHTML = list.map(function(inc) {
+    var ai = inc.aiAnalysis;
+    var badgeColor = inc.status === 'resolved' ? '#2ea043' : (inc.status === 'analyzed' ? '#1f6feb' : '#d29922');
+    var badgeText = inc.status === 'resolved' ? '✅ CORREGIDO EN VIVO' : (inc.status === 'analyzed' ? '🤖 ANALIZADO POR IA' : '🟡 PENDIENTE');
+    return '<div style="background:#111326;border:1px solid #35385a;border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+        '<div><b style="color:#ffd700;">' + escapeHtmlFix(inc.id) + '</b> · <span style="color:#aaa;font-size:.8rem;">' + escapeHtmlFix(inc.world || '-') + ' / ' + escapeHtmlFix(inc.opponent || 'General') + ' · ' + new Date(inc.createdAt).toLocaleString() + '</span></div>' +
+        '<span style="background:' + badgeColor + ';color:#fff;padding:3px 10px;border-radius:12px;font-size:.75rem;font-weight:700;">' + badgeText + '</span>' +
+      '</div>' +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;">' +
+        (inc.imageBase64 ? '<img src="' + inc.imageBase64 + '" style="max-width:210px;max-height:240px;border-radius:6px;border:1px solid #555;cursor:pointer;" onclick="window.open(this.src,\'_blank\')" title="Clic para ver en tamaño completo">' : '') +
+        '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;">' +
+          '<div style="background:#0a0d1a;border:1px solid #2b3250;border-radius:6px;padding:8px 10px;font-size:.88rem;color:#eef4ff;"><b>Reporte:</b> ' + escapeHtmlFix(inc.description) + '</div>' +
+          (ai ? (
+            '<div style="background:#091728;border:1px solid #2a6592;border-radius:6px;padding:10px;font-size:.83rem;">' +
+              '<div style="color:#66e8ff;font-weight:700;margin-bottom:4px;">🤖 Diagnóstico IA (' + escapeHtmlFix(ai.modelUsed || 'Gemini') + ' · Confianza: ' + escapeHtmlFix(ai.confidence) + ')</div>' +
+              '<div style="color:#e6f2ff;margin-bottom:4px;">' + escapeHtmlFix(ai.diagnosis) + '</div>' +
+              '<div style="color:#ffd966;font-size:.78rem;"><b>Causa raíz:</b> ' + escapeHtmlFix(ai.rootCause) + '</div>' +
+              (ai.notes ? '<div style="color:#9ec4e2;font-size:.76rem;margin-top:4px;"><b>Nota:</b> ' + escapeHtmlFix(ai.notes) + '</div>' : '') +
+              (ai.syntaxOk === false ? '<div style="color:#ff7b72;font-weight:700;margin-top:4px;">⚠️ ' + escapeHtmlFix(ai.syntaxError) + '</div>' : '') +
+            '</div>'
+          ) : '') +
+          '<label style="margin-top:2px;">Código Hotfix JS (generado por IA o editable manualmente)</label>' +
+          '<textarea id="hfCode_' + inc.id + '" style="min-height:105px;font-family:Consolas,monospace;font-size:.8rem;color:#88f7c0;background:#050811;">' + escapeHtmlFix(ai ? ai.hotfixCode : '') + '</textarea>' +
+          '<div class="flex">' +
+            '<button class="btn btn-purple btn-sm" onclick="analyzeIncidentAI(\'' + inc.id + '\')">🤖 Analizar / Re-generar con IA</button>' +
+            '<button class="btn btn-green btn-sm" onclick="applyIncidentHotfix(\'' + inc.id + '\')">✅ Aplicar Corrección en Vivo</button>' +
+            '<button class="btn btn-red btn-sm" onclick="deleteIncident(\'' + inc.id + '\')">🗑️ Eliminar</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function analyzeIncidentAI(id) {
+  showFixesMsg('ok', '🤖 Analizando incidente ' + id + ' con Gemini Vision...');
+  try {
+    var r = await fetch('/api/admin/incidents/' + encodeURIComponent(id) + '/analyze', {
+      method: 'POST',
+      headers: adminHeaders()
+    });
+    var d = await r.json();
+    if (d.ok) {
+      showFixesMsg('ok', '✅ Diagnóstico IA completado para ' + id + '.');
+      loadAdminFixes();
+    } else {
+      showFixesMsg('err', d.error || 'No se pudo analizar.');
+    }
+  } catch (err) {
+    showFixesMsg('err', 'Error: ' + err.message);
+  }
+}
+
+async function applyIncidentHotfix(id) {
+  var ta = document.getElementById('hfCode_' + id);
+  var code = ta ? ta.value.trim() : '';
+  if (!code) return showFixesMsg('err', 'No hay código Hotfix para aplicar en ' + id + '.');
+  if (!confirm('¿Aplicar esta corrección EN VIVO para todos los jugadores (Web y APK)?')) return;
+  try {
+    var r = await fetch('/api/admin/incidents/' + encodeURIComponent(id) + '/apply', {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ hotfixCode: code })
+    });
+    var d = await r.json();
+    if (d.ok) {
+      showFixesMsg('ok', '🚀 ¡Hotfix ' + d.hotfix.id + ' aplicado EN VIVO con éxito!');
+      loadAdminFixes();
+    } else {
+      showFixesMsg('err', d.error || 'No se pudo aplicar.');
+    }
+  } catch (err) {
+    showFixesMsg('err', 'Error: ' + err.message);
+  }
+}
+
+async function toggleHotfix(id) {
+  var r = await fetch('/api/admin/hotfixes/' + encodeURIComponent(id) + '/toggle', {
+    method: 'POST',
+    headers: adminHeaders()
+  });
+  var d = await r.json();
+  if (d.ok) {
+    showFixesMsg('ok', 'Hotfix ' + id + (d.hotfix.enabled ? ' activado.' : ' desactivado (revertido).'));
+    loadAdminFixes();
+  }
+}
+
+async function deleteHotfix(id) {
+  if (!confirm('¿Eliminar definitivamente el hotfix ' + id + '?')) return;
+  await fetch('/api/admin/hotfixes/' + encodeURIComponent(id), { method: 'DELETE', headers: adminHeaders() });
+  loadAdminFixes();
+}
+
+async function deleteIncident(id) {
+  if (!confirm('¿Eliminar el reporte ' + id + '?')) return;
+  await fetch('/api/admin/incidents/' + encodeURIComponent(id), { method: 'DELETE', headers: adminHeaders() });
+  loadAdminFixes();
 }
 
 // Iniciar verificando autenticación

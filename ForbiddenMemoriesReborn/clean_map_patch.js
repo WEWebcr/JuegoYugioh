@@ -23505,7 +23505,7 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
     var sel = Array.isArray(g.selected) ? g.selected : [];
     var hSel = sel.filter(function(x) { return x && x[0] === 'h'; });
     var fSel = sel.filter(function(x) { return x && x[0] === 'f'; });
-    var pbSel = sel.filter(function(x) { return x && x[0] === 'pb'; });
+    var pbSel = sel.filter(function(x) { return x && (x[0] === 'pb' || x[0] === 'b'); });
 
     // ¿Hay exactamente una carta en mano seleccionada?
     var selectedHandCard = (hSel.length === 1 && Array.isArray(g.hand)) ? g.hand[hSel[0][1]] : null;
@@ -23579,17 +23579,22 @@ window.showSynchroBlastWaveTargetModal = function(oppTargets, onSelected, onCanc
       if (isPlayerTurn && pbSel.length === 1 && Array.isArray(g.playerBack)) {
         var pbCard = g.playerBack[pbSel[0][1]];
         if (pbCard && pbCard.set) {
-          var isReady = pbCard.kind !== 'TRAP' || g.turnNo >= (pbCard.readyTurn || 0);
+          var isReady = pbCard.kind !== 'TRAP' || (typeof window.isTrapReady === 'function' ? window.isTrapReady(pbCard) : (g.turnNo >= (pbCard.readyTurn || 0)));
           if (isReady) canActivate = true;
         }
       }
       if (isPlayerTurn && isSpellInHand) {
-        canActivate = true;
+        var inBPNow = document.body && document.body.getAttribute('data-player-phase114') === 'BP';
+        if (!inBPNow) canActivate = true;
       }
       actBtn.disabled = !canActivate;
       actBtn.classList.toggle('disabled', !canActivate);
       actBtn.classList.toggle('ready59', canActivate);
-      actBtn.style.display = canActivate ? 'inline-flex' : 'none';
+      if (document.getElementById('modernDuelBoard')) {
+        actBtn.style.setProperty('display', 'inline-flex', 'important');
+      } else {
+        actBtn.style.display = canActivate ? 'inline-flex' : 'none';
+      }
     }
 
     // 6. INV. ESPECIAL
