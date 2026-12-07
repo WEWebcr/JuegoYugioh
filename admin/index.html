@@ -616,8 +616,10 @@ textarea{resize:vertical;min-height:60px}
         <input id="aiGeminiKeyInput" type="password" placeholder="AIzaSy... (dejar vacío para mantener la actual)">
         <label>Modelo Gemini</label>
         <select id="aiGeminiModelSelect">
-          <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado · Visión + Código)</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash (Rápido)</option>
+          <option value="auto">Automático (Detecta el mejor modelo Gemini disponible)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-flash-latest">gemini-flash-latest</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
         </select>
         <button class="btn btn-purple" style="margin-top:10px;" onclick="saveAiConfig()">💾 Guardar Configuración IA</button>
       </div>
@@ -1705,7 +1707,15 @@ async function loadAdminFixes() {
         statusEl.innerHTML = '⚠️ <b>API Key no configurada.</b> Pega tu GEMINI_API_KEY abajo para que la IA analice capturas y genere correcciones automáticas.';
       }
       var selM = document.getElementById('aiGeminiModelSelect');
-      if (selM && cfg.model) selM.value = cfg.model;
+      if (selM) {
+        if (Array.isArray(cfg.availableModels) && cfg.availableModels.length) {
+          var opts = ['<option value="auto">Automático (Mejor modelo Gemini disponible: ' + escapeHtmlFix(cfg.availableModels[0]) + ')</option>'];
+          cfg.availableModels.forEach(function(m) { opts.push('<option value="' + escapeHtmlFix(m) + '">' + escapeHtmlFix(m) + '</option>'); });
+          selM.innerHTML = opts.join('');
+        }
+        if (cfg.model) selM.value = cfg.model;
+        if (!selM.value) selM.value = 'auto';
+      }
     }
 
     if (data.ok) {

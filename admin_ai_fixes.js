@@ -81,12 +81,58 @@ module.exports = function registerAdminAiFixes(app, deps) {
   function getAiConfig() {
     const stored = readJsonSafe(AI_CONFIG_FILE, {});
     const apiKey = (process.env.GEMINI_API_KEY || stored.geminiApiKey || '').trim();
-    const model = (stored.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const rawModel = (stored.model || process.env.GEMINI_MODEL || 'auto').trim();
+    const model = (rawModel === 'gemini-2.0-flash') ? 'auto' : rawModel;
     return {
       apiKey,
       model,
       source: process.env.GEMINI_API_KEY ? 'env' : (stored.geminiApiKey ? 'admin_config' : 'none')
     };
+  }
+
+  let _cachedModels = { keyHash: '', list: [], ts: 0 };
+  async function discoverAvailableGeminiModels(apiKey) {
+    if (!apiKey) return [];
+    const kh = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+    if (_cachedModels.keyHash === kh && (Date.now() - _cachedModels.ts) < 10 * 60 * 1000 && _cachedModels.list.length) {
+      return _cachedModels.list;
+    }
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!resp.ok) return [];
+      const data = await resp.json();
+      const rawModels = Array.isArray(data && data.models) ? data.models : [];
+      const usable = rawModels
+        .filter(m => {
+          if (!m || !m.name) return false;
+          const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+          if (!methods.includes('generateContent')) return false;
+          const id = String(m.name).replace(/^models\//, '').toLowerCase();
+          if (!id.startsWith('gemini-')) return false;
+          if (/embed|imagen|veo|tts|audio|live|aqa|robotics|computer-use|gemma|1\.0|1\.5|2\.0/.test(id)) return false;
+          return true;
+        })
+        .map(m => String(m.name).replace(/^models\//, ''));
+
+      // Priorizar modelos flash/pro más recientes y estables
+      const scoreModel = (id) => {
+        const l = id.toLowerCase();
+        let s = 0;
+        if (l.includes('flash')) s += 50;
+        if (l.includes('pro')) s += 30;
+        if (l.includes('lite')) s -= 15;
+        if (l.includes('exp') || l.includes('preview')) s -= 8;
+        if (l.includes('latest')) s += 25;
+        const vm = l.match(/gemini-(\d+)(?:\.(\d+))?/);
+        if (vm) s += (parseInt(vm[1], 10) * 100) + (parseInt(vm[2] || '0', 10) * 10);
+        return s;
+      };
+      usable.sort((a, b) => scoreModel(b) - scoreModel(a));
+      _cachedModels = { keyHash: kh, list: usable, ts: Date.now() };
+      return usable;
+    } catch (_) {
+      return [];
+    }
   }
 
   function validateHotfixSyntax(code) {
@@ -220,8 +266,15 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
       }
     }
 
-    const modelsToTry = [cfg.model, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter((v, i, a) => v && a.indexOf(v) === i);
-    let lastErr = null;
+    // Descubrir dinámicamente los modelos activos en la cuenta del admin (evita fallos por modelos obsoletos)
+    const discovered = await discoverAvailableGeminiModels(cfg.apiKey);
+    const preferredOrder = [];
+    if (cfg.model && cfg.model !== 'auto') preferredOrder.push(cfg.model);
+    discovered.forEach(m => preferredOrder.push(m));
+    ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-pro', 'gemini-3-flash-preview'].forEach(m => preferredOrder.push(m));
+    const modelsToTry = preferredOrder.filter((v, i, a) => v && v !== 'gemini-2.0-flash' && a.indexOf(v) === i).slice(0, 6);
+
+    const attemptErrors = [];
 
     for (const modelName of modelsToTry) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
@@ -240,7 +293,8 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
 
         const json = await resp.json();
         if (!resp.ok) {
-          lastErr = new Error(json && json.error ? json.error.message : `HTTP ${resp.status}`);
+          const msg = (json && json.error && json.error.message) ? json.error.message : `HTTP ${resp.status}`;
+          attemptErrors.push(`${modelName}: ${msg}`);
           continue;
         }
 
@@ -248,12 +302,17 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
           ? json.candidates[0].content.parts.map(p => p.text || '').join('\n').trim()
           : '';
         if (!rawText) {
-          lastErr = new Error('La IA devolvió una respuesta vacía.');
+          attemptErrors.push(`${modelName}: respuesta vacía`);
           continue;
         }
 
-        // Limpiar posibles cercas ```json ... ```
-        const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        // Limpiar posibles cercas ```json ... ``` y extraer el bloque JSON
+        let cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        if (firstBrace >= 0 && lastBrace > firstBrace) {
+          cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+        }
         const parsed = JSON.parse(cleaned);
         return {
           modelUsed: modelName,
@@ -266,26 +325,28 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
           analyzedAt: Date.now()
         };
       } catch (e) {
-        lastErr = e;
+        attemptErrors.push(`${modelName}: ${e.message}`);
       }
     }
 
-    throw lastErr || new Error('No se pudo obtener respuesta de Gemini.');
+    throw new Error('No se pudo analizar con Gemini (' + attemptErrors.slice(0, 3).join(' | ') + ')');
   }
 
   // ══════════════════════════════════════════════════════════════
   //  ENDPOINTS SOLO ADMIN
   // ══════════════════════════════════════════════════════════════
 
-  // 1. Configuración de IA (estado y actualización de GEMINI_API_KEY)
-  app.get('/api/admin/ai-config', requireAdmin, (req, res) => {
+  // 1. Configuración de IA (estado, modelos disponibles en vivo y actualización de GEMINI_API_KEY)
+  app.get('/api/admin/ai-config', requireAdmin, async (req, res) => {
     const cfg = getAiConfig();
+    const availableModels = cfg.apiKey ? await discoverAvailableGeminiModels(cfg.apiKey) : [];
     res.json({
       ok: true,
       configured: !!cfg.apiKey,
       maskedKey: cfg.apiKey ? ('••••' + cfg.apiKey.slice(-4)) : '',
       model: cfg.model,
-      source: cfg.source
+      source: cfg.source,
+      availableModels: availableModels.slice(0, 12)
     });
   });
 
