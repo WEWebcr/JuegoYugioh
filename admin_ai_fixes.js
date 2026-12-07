@@ -17,13 +17,19 @@ let acorn = null;
 try { acorn = require('acorn'); } catch (_) {}
 
 module.exports = function registerAdminAiFixes(app, deps) {
-  const { ROOT, requireAdmin, GITHUB_REPO, GITHUB_TOKEN } = deps;
+  const { ROOT, requireAdmin, GITHUB_REPO, GITHUB_TOKEN, db } = deps;
   const DATA_DIR = path.join(ROOT, 'data');
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
   const INCIDENTS_FILE = path.join(DATA_DIR, 'admin_incidents.json');
   const HOTFIXES_FILE = path.join(DATA_DIR, 'admin_hotfixes.json');
   const AI_CONFIG_FILE = path.join(DATA_DIR, 'admin_ai_config.json');
+
+  const FILE_TO_DB_KEY = {
+    [AI_CONFIG_FILE]: 'admin_ai_config',
+    [INCIDENTS_FILE]: 'admin_incidents',
+    [HOTFIXES_FILE]: 'admin_hotfixes'
+  };
 
   function readJsonSafe(filePath, fallback) {
     try {
@@ -37,7 +43,38 @@ module.exports = function registerAdminAiFixes(app, deps) {
   }
 
   function writeJsonSafe(filePath, data) {
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    } catch (e) {
+      console.warn('[AdminFixes] Error escribiendo disco local:', e.message);
+    }
+    const dbKey = FILE_TO_DB_KEY[filePath];
+    if (dbKey && db && typeof db.setAdminDoc === 'function') {
+      db.setAdminDoc(dbKey, data).catch(err => {
+        console.warn('[AdminFixes] Error guardando en MongoDB (' + dbKey + '):', err.message);
+      });
+    }
+  }
+
+  async function hydrateFromDb() {
+    if (!db || typeof db.getAdminDoc !== 'function' || (typeof db.isMongoConnected === 'function' && !db.isMongoConnected())) {
+      return;
+    }
+    try {
+      for (const [filePath, dbKey] of Object.entries(FILE_TO_DB_KEY)) {
+        const cloudVal = await db.getAdminDoc(dbKey, null);
+        if (cloudVal !== null && cloudVal !== undefined) {
+          fs.writeFileSync(filePath, JSON.stringify(cloudVal, null, 2), 'utf8');
+          console.log('[AdminFixes] Hidratado desde MongoDB Atlas:', dbKey);
+        } else if (fs.existsSync(filePath)) {
+          // Subir copia local inicial a MongoDB
+          const localVal = readJsonSafe(filePath, null);
+          if (localVal !== null) await db.setAdminDoc(dbKey, localVal);
+        }
+      }
+    } catch (err) {
+      console.warn('[AdminFixes] Error hidratando desde MongoDB:', err.message);
+    }
   }
 
   async function syncFileToGitHub(relPath, contentStr, commitMsg) {
@@ -83,10 +120,11 @@ module.exports = function registerAdminAiFixes(app, deps) {
     const apiKey = (process.env.GEMINI_API_KEY || stored.geminiApiKey || '').trim();
     const rawModel = (stored.model || process.env.GEMINI_MODEL || 'auto').trim();
     const model = (rawModel === 'gemini-2.0-flash') ? 'auto' : rawModel;
+    const mongoOn = db && typeof db.isMongoConnected === 'function' && db.isMongoConnected();
     return {
       apiKey,
       model,
-      source: process.env.GEMINI_API_KEY ? 'env' : (stored.geminiApiKey ? 'admin_config' : 'none')
+      source: process.env.GEMINI_API_KEY ? 'env' : (stored.geminiApiKey ? (mongoOn ? 'mongodb_persistent' : 'admin_config') : 'none')
     };
   }
 
@@ -109,20 +147,20 @@ module.exports = function registerAdminAiFixes(app, deps) {
           if (!methods.includes('generateContent')) return false;
           const id = String(m.name).replace(/^models\//, '').toLowerCase();
           if (!id.startsWith('gemini-')) return false;
-          if (/embed|imagen|veo|tts|audio|live|aqa|robotics|computer-use|gemma|1\.0|1\.5|2\.0/.test(id)) return false;
+          if (/embed|imagen|image|veo|tts|audio|live|aqa|robotics|computer-use|transcribe|omni|customtools|nano-banana|gemma|1\.0|1\.5|2\.0/.test(id)) return false;
           return true;
         })
         .map(m => String(m.name).replace(/^models\//, ''));
 
-      // Priorizar modelos flash/pro más recientes y estables
+      // Priorizar modelos flash/pro más recientes y estables (ej. gemini-3.8-flash, gemini-3.7-flash, gemini-3.5-flash, gemini-flash-latest)
       const scoreModel = (id) => {
         const l = id.toLowerCase();
         let s = 0;
-        if (l.includes('flash')) s += 50;
+        if (l.includes('flash')) s += 60;
         if (l.includes('pro')) s += 30;
         if (l.includes('lite')) s -= 15;
-        if (l.includes('exp') || l.includes('preview')) s -= 8;
-        if (l.includes('latest')) s += 25;
+        if (l.includes('exp') || l.includes('preview')) s -= 12;
+        if (l.includes('latest')) s += 40;
         const vm = l.match(/gemini-(\d+)(?:\.(\d+))?/);
         if (vm) s += (parseInt(vm[1], 10) * 100) + (parseInt(vm[2] || '0', 10) * 10);
         return s;
@@ -350,7 +388,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
     });
   });
 
-  app.post('/api/admin/ai-config', requireAdmin, (req, res) => {
+  app.post('/api/admin/ai-config', requireAdmin, async (req, res) => {
     const { geminiApiKey, model } = req.body || {};
     const current = readJsonSafe(AI_CONFIG_FILE, {});
     if (typeof geminiApiKey === 'string' && geminiApiKey.trim()) {
@@ -361,13 +399,18 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
     }
     current.updatedAt = Date.now();
     writeJsonSafe(AI_CONFIG_FILE, current);
+    if (db && typeof db.setAdminDoc === 'function') {
+      try { await db.setAdminDoc('admin_ai_config', current); } catch (_) {}
+    }
     const cfg = getAiConfig();
+    const availableModels = cfg.apiKey ? await discoverAvailableGeminiModels(cfg.apiKey) : [];
     res.json({
       ok: true,
       configured: !!cfg.apiKey,
       maskedKey: cfg.apiKey ? ('••••' + cfg.apiKey.slice(-4)) : '',
       model: cfg.model,
-      source: cfg.source
+      source: cfg.source,
+      availableModels: availableModels.slice(0, 12)
     });
   });
 
@@ -573,4 +616,6 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
     }
     res.send(chunks.join('\n'));
   });
+
+  return { hydrateFromDb };
 };

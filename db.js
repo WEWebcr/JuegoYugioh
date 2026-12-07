@@ -300,6 +300,43 @@ async function deleteUser(name) {
   return true;
 }
 
+async function getAdminDoc(key, fallback = null) {
+  if (!key) return fallback;
+  if (isConnected && db) {
+    try {
+      const col = db.collection('admin_store');
+      const doc = await col.findOne({ _id: String(key) });
+      if (doc && doc.value !== undefined) return doc.value;
+    } catch (err) {
+      console.warn('[Database] Error leyendo admin_store (' + key + '):', err.message);
+    }
+  }
+  return fallback;
+}
+
+async function setAdminDoc(key, value) {
+  if (!key) return false;
+  if (isConnected && db) {
+    try {
+      const col = db.collection('admin_store');
+      await col.updateOne(
+        { _id: String(key) },
+        { $set: { value, updatedAt: Date.now() } },
+        { upsert: true }
+      );
+      return true;
+    } catch (err) {
+      console.warn('[Database] Error guardando admin_store (' + key + '):', err.message);
+      return false;
+    }
+  }
+  return false;
+}
+
+function isMongoConnected() {
+  return !!isConnected;
+}
+
 module.exports = {
   initDatabase,
   getSave,
@@ -309,6 +346,9 @@ module.exports = {
   getDbStatus,
   migrateLocalSavesToMongo,
   deleteUser,
+  getAdminDoc,
+  setAdminDoc,
+  isMongoConnected,
   safeName,
   savePath
 };

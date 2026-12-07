@@ -1594,8 +1594,9 @@ app.post('/api/deck/:character', requireAdmin, (req, res) => {
 
 
 // ── Módulo de Correcciones e Incidentes con IA (Solo Admin) ────────
+let adminAiFixesModule = null;
 try {
-  require('./admin_ai_fixes.js')(app, { ROOT, requireAdmin, GITHUB_REPO, GITHUB_TOKEN });
+  adminAiFixesModule = require('./admin_ai_fixes.js')(app, { ROOT, requireAdmin, GITHUB_REPO, GITHUB_TOKEN, db });
 } catch (aiFixErr) {
   console.warn('[AdminFixes] No se pudo cargar admin_ai_fixes.js:', aiFixErr.message);
 }
@@ -1623,5 +1624,8 @@ app.listen(PORT, async () => {
   console.log('');
   await hydrateSavesFromGitHub();
   await db.initDatabase();
+  if (adminAiFixesModule && typeof adminAiFixesModule.hydrateFromDb === 'function') {
+    await adminAiFixesModule.hydrateFromDb();
+  }
   await ensureSeedUsers();
 });
