@@ -31,6 +31,9 @@ module.exports = function registerAdminAiFixes(app, deps) {
     [HOTFIXES_FILE]: 'admin_hotfixes'
   };
 
+  let _hydratedOnce = false;
+  let _hydratingPromise = null;
+
   function readJsonSafe(filePath, fallback) {
     try {
       if (fs.existsSync(filePath)) {
@@ -42,7 +45,7 @@ module.exports = function registerAdminAiFixes(app, deps) {
     return fallback;
   }
 
-  function writeJsonSafe(filePath, data) {
+  async function writeJsonSafe(filePath, data) {
     try {
       fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
     } catch (e) {
@@ -50,9 +53,11 @@ module.exports = function registerAdminAiFixes(app, deps) {
     }
     const dbKey = FILE_TO_DB_KEY[filePath];
     if (dbKey && db && typeof db.setAdminDoc === 'function') {
-      db.setAdminDoc(dbKey, data).catch(err => {
+      try {
+        await db.setAdminDoc(dbKey, data);
+      } catch (err) {
         console.warn('[AdminFixes] Error guardando en MongoDB (' + dbKey + '):', err.message);
-      });
+      }
     }
   }
 
@@ -60,21 +65,48 @@ module.exports = function registerAdminAiFixes(app, deps) {
     if (!db || typeof db.getAdminDoc !== 'function' || (typeof db.isMongoConnected === 'function' && !db.isMongoConnected())) {
       return;
     }
-    try {
-      for (const [filePath, dbKey] of Object.entries(FILE_TO_DB_KEY)) {
-        const cloudVal = await db.getAdminDoc(dbKey, null);
-        if (cloudVal !== null && cloudVal !== undefined) {
-          fs.writeFileSync(filePath, JSON.stringify(cloudVal, null, 2), 'utf8');
-          console.log('[AdminFixes] Hidratado desde MongoDB Atlas:', dbKey);
-        } else if (fs.existsSync(filePath)) {
-          // Subir copia local inicial a MongoDB
-          const localVal = readJsonSafe(filePath, null);
-          if (localVal !== null) await db.setAdminDoc(dbKey, localVal);
+    if (_hydratingPromise) return _hydratingPromise;
+    _hydratingPromise = (async () => {
+      try {
+        for (const [filePath, dbKey] of Object.entries(FILE_TO_DB_KEY)) {
+          const cloudVal = await db.getAdminDoc(dbKey, null);
+          if (cloudVal !== null && cloudVal !== undefined) {
+            fs.writeFileSync(filePath, JSON.stringify(cloudVal, null, 2), 'utf8');
+            console.log('[AdminFixes] Hidratado desde MongoDB Atlas:', dbKey);
+          } else if (fs.existsSync(filePath)) {
+            const localVal = readJsonSafe(filePath, null);
+            if (localVal !== null) await db.setAdminDoc(dbKey, localVal);
+          }
         }
+        _hydratedOnce = true;
+      } catch (err) {
+        console.warn('[AdminFixes] Error hidratando desde MongoDB:', err.message);
+      } finally {
+        _hydratingPromise = null;
       }
-    } catch (err) {
-      console.warn('[AdminFixes] Error hidratando desde MongoDB:', err.message);
+    })();
+    return _hydratingPromise;
+  }
+
+  async function ensureHydrated() {
+    if (!_hydratedOnce) {
+      await hydrateFromDb();
     }
+  }
+
+  async function readStoreAsync(filePath, fallback) {
+    await ensureHydrated();
+    const local = readJsonSafe(filePath, null);
+    if (local !== null && local !== undefined) return local;
+    const dbKey = FILE_TO_DB_KEY[filePath];
+    if (dbKey && db && typeof db.getAdminDoc === 'function') {
+      const cloud = await db.getAdminDoc(dbKey, null);
+      if (cloud !== null && cloud !== undefined) {
+        try { fs.writeFileSync(filePath, JSON.stringify(cloud, null, 2), 'utf8'); } catch (_) {}
+        return cloud;
+      }
+    }
+    return fallback;
   }
 
   async function syncFileToGitHub(relPath, contentStr, commitMsg) {
@@ -251,25 +283,37 @@ module.exports = function registerAdminAiFixes(app, deps) {
 
     const codeContext = extractRelevantCodeContext(incident.description, incident.gameState);
 
-    const systemPrompt = `Eres un ingeniero senior experto en JavaScript/HTML5 manteniendo el juego "Yu-Gi-Oh! Forbidden Memories Reborn" (un juego web + APK WebView con motor global en window.game, window.render, window.select, window.updateActionButtonsState, window.activateSetCard, window.isTrapReady, window.aiBattle, window.aiHandSummonOrSet, window.extraClick, etc.).
+    const systemPrompt = `Eres un ingeniero senior experto en JavaScript/HTML5 manteniendo el juego "Yu-Gi-Oh! Forbidden Memories Reborn" (un juego web + APK WebView).
 
-El ADMINISTRADOR del juego te reporta un incidente (posiblemente con captura de pantalla y snapshot del estado del duelo).
+FUNCIONES REALES DEL MOTOR GLOBAL (usa ÚNICAMENTE estos nombres reales, NO inventes startDuel/initDuel/startGame):
+- Estado global del duelo: window.game (campos: turn 'player'|'enemy', first 'player'|'enemy', firstTurn, turnNo, plp, elp, hand, field, playerBack, enemyHand, enemy, enemyBack, extra, enemyExtra, selected, _turnStarts67, duelOver)
+- Inicio de duelos de campaña: window.installStoryDecks(opp) y window.beginStoryDuel(opp)
+- Inicio de duelo libre: window.customNewGame()
+- Iniciar turno de la IA si el rival va primero: window.aiStart() o window.ai()
+- Motor de turnos/robos/IA: window.startTurnDraw67(side), window.aiHandSummonOrSet(), window.aiExtraSummon(), window.aiBattle(), window.endTurn()
+- Acciones del jugador: window.normalSummon(), window.setST(i), window.activateSTFromHand(i), window.activateSetCard(i), window.extraClick(i), window.select(zone, idx), window.attack()
+- Render y UI: window.render(), window.updateActionButtonsState(), window.duelToast(msg), window.log(msg), window.isTrapReady(card)
+- Selector de posición ATK/DEF: window.promptSummonPosition(card, label, cb)
+- Panel de duelo moderno: #modernDuelBoard, #duelBoardWrapper, #mdbLiveCardInfo
+
+El ADMINISTRADOR del juego te reporta un incidente o solicitud de mejora (posiblemente con captura de pantalla y snapshot del estado del duelo).
 Tu trabajo es:
-1. Analizar la imagen (si fue adjuntada), la descripción del problema, el estado del juego y el código fuente relevante.
-2. Diagnosticar con precisión la causa raíz.
-3. Generar un parche HOTFIX en JavaScript puro que se ejecutará al cargar la página (después de clean_map_patch.js y modern_duel_board.js) para corregir el problema EN VIVO para todos los jugadores.
+1. Analizar la imagen (si fue adjuntada), la descripción del problema/solicitud, el estado del juego y el código fuente relevante.
+2. Diagnosticar con precisión la causa raíz o plan de integración.
+3. Generar un parche HOTFIX en JavaScript puro que se ejecutará al cargar la página (después de clean_map_patch.js y modern_duel_board.js) para aplicarlo EN VIVO para todos los jugadores.
 
 REGLAS ESTRICTAS PARA EL HOTFIX:
 - Envuelve todo en una IIFE: (function(){ try { ... } catch(e){ console.warn('[Hotfix]', e); } })();
 - NO uses imports/exports ni sintaxis incompatible. Usa JavaScript estándar compatible con navegadores y Android WebView.
-- Preserva la funcionalidad existente envolviendo funciones previas (ej: const prev = window.fn; window.fn = function(){ ... };) o inyectando CSS/listeners defensivos.
+- Preserva la funcionalidad existente envolviendo funciones REALES del juego (ej: const prev = window.installStoryDecks; window.installStoryDecks = function(){ ... };) o inyectando CSS/listeners defensivos.
+- Si el hotfix engancha el inicio de duelo, engancha window.installStoryDecks (y/o window.customNewGame).
 - Si es un problema puramente visual/CSS, inyecta un <style id="hotfix-...">.
 - Si el problema NO se puede resolver de forma segura con un hotfix JS (por ejemplo falta un archivo de imagen binario en el servidor), explica claramente qué hacer y devuelve hotfixCode como cadena vacía "".
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin bloques markdown) con esta estructura exacta:
 {
-  "diagnosis": "Explicación clara en español de lo que ocurre",
-  "rootCause": "Archivo/función y causa técnica exacta",
+  "diagnosis": "Explicación clara en español de lo que ocurre o lo que se implementa",
+  "rootCause": "Archivo/función real y causa técnica exacta",
   "hotfixTitle": "Título breve del parche (máx 60 chars)",
   "hotfixCode": "(function(){ ... })();",
   "confidence": "alta | media | baja",
@@ -376,6 +420,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
 
   // 1. Configuración de IA (estado, modelos disponibles en vivo y actualización de GEMINI_API_KEY)
   app.get('/api/admin/ai-config', requireAdmin, async (req, res) => {
+    await ensureHydrated();
     const cfg = getAiConfig();
     const availableModels = cfg.apiKey ? await discoverAvailableGeminiModels(cfg.apiKey) : [];
     res.json({
@@ -390,7 +435,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
 
   app.post('/api/admin/ai-config', requireAdmin, async (req, res) => {
     const { geminiApiKey, model } = req.body || {};
-    const current = readJsonSafe(AI_CONFIG_FILE, {});
+    const current = await readStoreAsync(AI_CONFIG_FILE, {});
     if (typeof geminiApiKey === 'string' && geminiApiKey.trim()) {
       current.geminiApiKey = geminiApiKey.trim();
     }
@@ -398,10 +443,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
       current.model = model.trim();
     }
     current.updatedAt = Date.now();
-    writeJsonSafe(AI_CONFIG_FILE, current);
-    if (db && typeof db.setAdminDoc === 'function') {
-      try { await db.setAdminDoc('admin_ai_config', current); } catch (_) {}
-    }
+    await writeJsonSafe(AI_CONFIG_FILE, current);
     const cfg = getAiConfig();
     const availableModels = cfg.apiKey ? await discoverAvailableGeminiModels(cfg.apiKey) : [];
     res.json({
@@ -414,14 +456,14 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
     });
   });
 
-  // 2. Listar incidentes + hotfixes
-  app.get('/api/admin/incidents', requireAdmin, (req, res) => {
-    const incidents = readJsonSafe(INCIDENTS_FILE, []);
-    const hotfixes = readJsonSafe(HOTFIXES_FILE, []);
+  // 2. Listar incidentes + hotfixes (siempre sincronizado con MongoDB Atlas)
+  app.get('/api/admin/incidents', requireAdmin, async (req, res) => {
+    const incidents = await readStoreAsync(INCIDENTS_FILE, []);
+    const hotfixes = await readStoreAsync(HOTFIXES_FILE, []);
     res.json({ ok: true, incidents, hotfixes });
   });
 
-  // 3. Reportar nuevo incidente (con imagen opcional + estado del duelo + análisis IA opcional)
+  // 3. Reportar nuevo incidente (guarda INMEDIATAMENTE en MongoDB Atlas antes de llamar a la IA por si Render se reinicia!)
   app.post('/api/admin/incidents', requireAdmin, async (req, res) => {
     try {
       const body = req.body || {};
@@ -430,10 +472,10 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
         return res.status(400).json({ ok: false, error: 'Debes describir el incidente.' });
       }
 
-      // Limitar imagen a ~6MB base64 para proteger rendimiento
+      // Limitar imagen a ~6MB base64 para proteger rendimiento y límite de documento MongoDB
       let imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
-      if (imageBase64.length > 8 * 1024 * 1024) {
-        return res.status(400).json({ ok: false, error: 'La imagen es demasiado grande (máx ~6MB).' });
+      if (imageBase64.length > 6 * 1024 * 1024) {
+        return res.status(400).json({ ok: false, error: 'La imagen es demasiado grande (máx ~4.5MB).' });
       }
 
       const id = 'INC-' + Date.now().toString(36).toUpperCase() + '-' + crypto.randomBytes(2).toString('hex').toUpperCase();
@@ -452,10 +494,10 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
         hotfixId: null
       };
 
-      const incidents = readJsonSafe(INCIDENTS_FILE, []);
+      const incidents = await readStoreAsync(INCIDENTS_FILE, []);
       incidents.unshift(incident);
-      if (incidents.length > 50) incidents.length = 50;
-      writeJsonSafe(INCIDENTS_FILE, incidents);
+      if (incidents.length > 40) incidents.length = 40;
+      await writeJsonSafe(INCIDENTS_FILE, incidents);
 
       // Si el admin solicitó análisis IA inmediato y hay clave configurada:
       let aiError = null;
@@ -469,7 +511,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
             analysis.syntaxError = syntaxCheck.ok ? null : syntaxCheck.error;
             incident.aiAnalysis = analysis;
             incident.status = 'analyzed';
-            writeJsonSafe(INCIDENTS_FILE, incidents);
+            await writeJsonSafe(INCIDENTS_FILE, incidents);
           } catch (err) {
             aiError = err.message;
           }
@@ -488,7 +530,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
   // 4. Analizar / Re-analizar un incidente con Gemini Vision IA
   app.post('/api/admin/incidents/:id/analyze', requireAdmin, async (req, res) => {
     try {
-      const incidents = readJsonSafe(INCIDENTS_FILE, []);
+      const incidents = await readStoreAsync(INCIDENTS_FILE, []);
       const incident = incidents.find(x => x.id === req.params.id);
       if (!incident) return res.status(404).json({ ok: false, error: 'Incidente no encontrado.' });
 
@@ -499,7 +541,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
 
       incident.aiAnalysis = analysis;
       if (incident.status === 'open') incident.status = 'analyzed';
-      writeJsonSafe(INCIDENTS_FILE, incidents);
+      await writeJsonSafe(INCIDENTS_FILE, incidents);
 
       res.json({ ok: true, incident });
     } catch (err) {
@@ -510,7 +552,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
   // 5. Aprobar y aplicar corrección como Hotfix en Vivo
   app.post('/api/admin/incidents/:id/apply', requireAdmin, async (req, res) => {
     try {
-      const incidents = readJsonSafe(INCIDENTS_FILE, []);
+      const incidents = await readStoreAsync(INCIDENTS_FILE, []);
       const incident = incidents.find(x => x.id === req.params.id);
       if (!incident) return res.status(404).json({ ok: false, error: 'Incidente no encontrado.' });
 
@@ -525,7 +567,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
         return res.status(400).json({ ok: false, error: check.error });
       }
 
-      const hotfixes = readJsonSafe(HOTFIXES_FILE, []);
+      const hotfixes = await readStoreAsync(HOTFIXES_FILE, []);
       let existing = incident.hotfixId ? hotfixes.find(h => h.id === incident.hotfixId) : null;
       if (existing) {
         existing.title = title;
@@ -550,8 +592,8 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
       incident.status = 'resolved';
       if (incident.aiAnalysis) incident.aiAnalysis.hotfixCode = code;
 
-      writeJsonSafe(HOTFIXES_FILE, hotfixes);
-      writeJsonSafe(INCIDENTS_FILE, incidents);
+      await writeJsonSafe(HOTFIXES_FILE, hotfixes);
+      await writeJsonSafe(INCIDENTS_FILE, incidents);
 
       // Sincronizar hotfixes activos a GitHub si está configurado
       syncFileToGitHub('data/admin_hotfixes.json', JSON.stringify(hotfixes, null, 2), `fix(admin-hotfix): apply ${existing.id} - ${title} [skip ci]`);
@@ -563,29 +605,29 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
   });
 
   // 6. Eliminar incidente
-  app.delete('/api/admin/incidents/:id', requireAdmin, (req, res) => {
-    const incidents = readJsonSafe(INCIDENTS_FILE, []);
+  app.delete('/api/admin/incidents/:id', requireAdmin, async (req, res) => {
+    const incidents = await readStoreAsync(INCIDENTS_FILE, []);
     const next = incidents.filter(x => x.id !== req.params.id);
-    writeJsonSafe(INCIDENTS_FILE, next);
+    await writeJsonSafe(INCIDENTS_FILE, next);
     res.json({ ok: true });
   });
 
   // 7. Activar / Desactivar (Revertir) un Hotfix en Vivo
-  app.post('/api/admin/hotfixes/:id/toggle', requireAdmin, (req, res) => {
-    const hotfixes = readJsonSafe(HOTFIXES_FILE, []);
+  app.post('/api/admin/hotfixes/:id/toggle', requireAdmin, async (req, res) => {
+    const hotfixes = await readStoreAsync(HOTFIXES_FILE, []);
     const hf = hotfixes.find(h => h.id === req.params.id);
     if (!hf) return res.status(404).json({ ok: false, error: 'Hotfix no encontrado.' });
     hf.enabled = !hf.enabled;
     hf.updatedAt = Date.now();
-    writeJsonSafe(HOTFIXES_FILE, hotfixes);
+    await writeJsonSafe(HOTFIXES_FILE, hotfixes);
     syncFileToGitHub('data/admin_hotfixes.json', JSON.stringify(hotfixes, null, 2), `chore(admin-hotfix): toggle ${hf.id} (${hf.enabled ? 'on' : 'off'}) [skip ci]`);
     res.json({ ok: true, hotfix: hf });
   });
 
-  app.delete('/api/admin/hotfixes/:id', requireAdmin, (req, res) => {
-    const hotfixes = readJsonSafe(HOTFIXES_FILE, []);
+  app.delete('/api/admin/hotfixes/:id', requireAdmin, async (req, res) => {
+    const hotfixes = await readStoreAsync(HOTFIXES_FILE, []);
     const next = hotfixes.filter(h => h.id !== req.params.id);
-    writeJsonSafe(HOTFIXES_FILE, next);
+    await writeJsonSafe(HOTFIXES_FILE, next);
     syncFileToGitHub('data/admin_hotfixes.json', JSON.stringify(next, null, 2), `chore(admin-hotfix): delete ${req.params.id} [skip ci]`);
     res.json({ ok: true });
   });
@@ -593,10 +635,11 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto fuera del JSON, sin b
   // ══════════════════════════════════════════════════════════════
   //  ENDPOINT PÚBLICO DE SOLO LECTURA: HOTFIXES ACTIVOS EN VIVO
   // ══════════════════════════════════════════════════════════════
-  app.get('/api/hotfixes/active.js', (req, res) => {
+  app.get('/api/hotfixes/active.js', async (req, res) => {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const hotfixes = readJsonSafe(HOTFIXES_FILE, []).filter(h => h && h.enabled && h.code);
+    const allHotfixes = await readStoreAsync(HOTFIXES_FILE, []);
+    const hotfixes = (allHotfixes || []).filter(h => h && h.enabled && h.code);
     if (!hotfixes.length) {
       return res.send('/* FMR Live Hotfixes: 0 activos */\nwindow.__FMR_ACTIVE_HOTFIXES = [];');
     }
