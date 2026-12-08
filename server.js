@@ -164,6 +164,131 @@ async function hydrateSavesFromGitHub() {
 async function writeSave(data) {
   return await db.saveUser(data, syncSaveToGitHub);
 }
+
+// ── Aislamiento Estricto de Cartas por Mundo (Mundos 1/2, Mundo 3 5D's, Mundo 4 ZEXAL) ──
+const SERVER_MUNDO3_STAPLES = new Set([
+  'Mystical Space Typhoon', 'Dust Tornado', 'Swords of Revealing Light',
+  'Dark Hole', 'Fissure', 'Trap Hole', 'Waboku', 'Sakuretsu Armor',
+  'United We Stand', 'Axe of Despair', 'Mage Power',
+  'Red Medicine', 'Dian Keto the Cure Master',
+  'Mirror Force', 'Torrential Tribute', 'Bottomless Trap Hole', 'Call of the Haunted',
+  'Solemn Judgment', 'Pot of Greed', 'Renace al Monstruo', 'Raigeki', 'Heavy Storm',
+  'Magic Cylinder', 'Insect Barrier', 'Insect Imitation', 'Gaia Power', 'Limiter Removal'
+]);
+const SERVER_MUNDO4_STAPLES = new Set([
+  'Dark Hole', 'Raigeki', 'Monster Reborn', 'Pot of Greed', 'Mystical Space Typhoon',
+  'Mirror Force', 'Torrential Tribute', 'Bottomless Trap Hole', 'Trap Hole', 'Waboku',
+  'Sakuretsu Armor', 'Magic Cylinder', 'Negate Attack', 'Swords of Revealing Light',
+  'Compulsory Evacuation Device', 'Fiendish Chain'
+]);
+
+let _cachedWorldSets = null;
+function getServerWorldCardSets() {
+  if (_cachedWorldSets) return _cachedWorldSets;
+  const world3 = new Set();
+  const world4 = new Set();
+  try {
+    const cardsPath = path.join(__dirname, 'data', 'cards.json');
+    if (fs.existsSync(cardsPath)) {
+      const cards = JSON.parse(fs.readFileSync(cardsPath, 'utf8'));
+      if (Array.isArray(cards)) {
+        for (const c of cards) {
+          if (!c || !c.name) continue;
+          const id = Number(c.id || 0);
+          const kind = String(c.kind || '').toUpperCase();
+          if (c.world === 4 || kind === 'XYZ' || (id >= 1100 && id <= 1199)) {
+            world4.add(c.name);
+          } else if (c.world === 3 || kind === 'SYNCHRO' || c.isTuner === true || (id >= 950 && id <= 1099)) {
+            world3.add(c.name);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[WorldIsolation] Error leyendo cards.json:', e.message);
+  }
+  _cachedWorldSets = { world3, world4 };
+  return _cachedWorldSets;
+}
+
+function classifyCardWorldServer(cardName) {
+  const name = String(cardName || '').trim();
+  if (!name) return 1;
+  const { world3, world4 } = getServerWorldCardSets();
+  if (world4.has(name) || /^number\s+\w+/i.test(name) || /cxyz/i.test(name) || /xyz\s+dragon/i.test(name)) return 4;
+  if (world3.has(name)) return 3;
+  return 1;
+}
+
+function isolateWorldCollections(saveObj) {
+  if (!saveObj || typeof saveObj !== 'object') return false;
+  let changed = false;
+  saveObj.collection = (saveObj.collection && typeof saveObj.collection === 'object') ? Object.assign({}, saveObj.collection) : {};
+  saveObj.collectionMundo3 = (saveObj.collectionMundo3 && typeof saveObj.collectionMundo3 === 'object') ? Object.assign({}, saveObj.collectionMundo3) : {};
+  saveObj.collectionMundo4 = (saveObj.collectionMundo4 && typeof saveObj.collectionMundo4 === 'object') ? Object.assign({}, saveObj.collectionMundo4) : {};
+
+  // 1. Limpiar colección clásica (Mundos 1/2): sacar cualquier carta de Mundo 3 o Mundo 4
+  for (const [k, rawVal] of Object.entries(saveObj.collection)) {
+    const qty = parseInt(rawVal, 10) || 0;
+    if (qty <= 0) {
+      delete saveObj.collection[k];
+      changed = true;
+      continue;
+    }
+    const w = classifyCardWorldServer(k);
+    if (w === 4) {
+      saveObj.collectionMundo4[k] = Math.max(parseInt(saveObj.collectionMundo4[k], 10) || 0, qty);
+      delete saveObj.collection[k];
+      changed = true;
+    } else if (w === 3) {
+      saveObj.collectionMundo3[k] = Math.max(parseInt(saveObj.collectionMundo3[k], 10) || 0, qty);
+      delete saveObj.collection[k];
+      changed = true;
+    }
+  }
+
+  // 2. Limpiar colección Mundo 3 (5D's): sacar cartas de Mundo 4 y cartas clásicas que no sean staples permitidas
+  for (const [k, rawVal] of Object.entries(saveObj.collectionMundo3)) {
+    const qty = parseInt(rawVal, 10) || 0;
+    if (qty <= 0) {
+      delete saveObj.collectionMundo3[k];
+      changed = true;
+      continue;
+    }
+    const w = classifyCardWorldServer(k);
+    if (w === 4) {
+      saveObj.collectionMundo4[k] = Math.max(parseInt(saveObj.collectionMundo4[k], 10) || 0, qty);
+      delete saveObj.collectionMundo3[k];
+      changed = true;
+    } else if (w === 1 && !SERVER_MUNDO3_STAPLES.has(k)) {
+      saveObj.collection[k] = Math.max(parseInt(saveObj.collection[k], 10) || 0, qty);
+      delete saveObj.collectionMundo3[k];
+      changed = true;
+    }
+  }
+
+  // 3. Limpiar colección Mundo 4 (ZEXAL): sacar cartas de Mundo 3 y cartas clásicas que no sean staples permitidas
+  for (const [k, rawVal] of Object.entries(saveObj.collectionMundo4)) {
+    const qty = parseInt(rawVal, 10) || 0;
+    if (qty <= 0) {
+      delete saveObj.collectionMundo4[k];
+      changed = true;
+      continue;
+    }
+    const w = classifyCardWorldServer(k);
+    if (w === 3) {
+      saveObj.collectionMundo3[k] = Math.max(parseInt(saveObj.collectionMundo3[k], 10) || 0, qty);
+      delete saveObj.collectionMundo4[k];
+      changed = true;
+    } else if (w === 1 && !SERVER_MUNDO4_STAPLES.has(k)) {
+      saveObj.collection[k] = Math.max(parseInt(saveObj.collection[k], 10) || 0, qty);
+      delete saveObj.collectionMundo4[k];
+      changed = true;
+    }
+  }
+
+  return changed;
+}
 async function findSaveByEmailOrName(identifier) {
   return await db.findSave(identifier);
 }
@@ -516,6 +641,7 @@ app.post('/api/login', async (req, res) => {
   if (save.passwordHash !== hashPassword(password)) return res.status(401).json({ error: 'Clave incorrecta' });
 
   const subStatus = computeSubscriptionStatus(save);
+  isolateWorldCollections(save);
   save.lastPlayed = Date.now();
   writeSave(save);
 
@@ -684,7 +810,7 @@ app.post('/api/save', async (req, res) => {
     });
   }
 
-  // 1. Fusión inteligente de colección: NUNCA perder cartas otorgadas por admin ni compras
+  // 1. Fusión inteligente de colección (Mundos 1 y 2): NUNCA perder cartas otorgadas por admin ni compras
   const mergedCollection = Object.assign({}, existing.collection || {});
   if (data.collection && typeof data.collection === 'object') {
     for (const [card, count] of Object.entries(data.collection)) {
@@ -697,6 +823,14 @@ app.post('/api/save', async (req, res) => {
   if (data.collectionMundo3 && typeof data.collectionMundo3 === 'object') {
     for (const [card, count] of Object.entries(data.collectionMundo3)) {
       mergedCollectionM3[card] = Math.max(mergedCollectionM3[card] || 0, parseInt(count) || 0);
+    }
+  }
+
+  // 1c. Fusión inteligente de colección Mundo 4 (ZEXAL)
+  const mergedCollectionM4 = Object.assign({}, existing.collectionMundo4 || {});
+  if (data.collectionMundo4 && typeof data.collectionMundo4 === 'object') {
+    for (const [card, count] of Object.entries(data.collectionMundo4)) {
+      mergedCollectionM4[card] = Math.max(mergedCollectionM4[card] || 0, parseInt(count) || 0);
     }
   }
 
@@ -730,6 +864,7 @@ app.post('/api/save', async (req, res) => {
     passwordHash: existing.passwordHash,
     collection: mergedCollection,
     collectionMundo3: mergedCollectionM3,
+    collectionMundo4: mergedCollectionM4,
     rewardsHistory: mergedRewards,
     cleared: mergedCleared,
     unlocked: mergedUnlocked,
@@ -738,13 +873,17 @@ app.post('/api/save', async (req, res) => {
     lastPlayed: Date.now()
   };
 
+  // Aislamiento estricto por mundo: evita que cartas 5D's o ZEXAL se mezclen con Mundos 1/2 (o entre sí)
+  isolateWorldCollections(updated);
+
   try {
     await writeSave(updated);
     res.json({
       ok: true,
       subscription: subStatus,
-      collection: mergedCollection,
-      collectionMundo3: mergedCollectionM3,
+      collection: updated.collection,
+      collectionMundo3: updated.collectionMundo3,
+      collectionMundo4: updated.collectionMundo4,
       cleared: mergedCleared,
       unlocked: mergedUnlocked,
       wins: mergedWins,
@@ -821,6 +960,9 @@ app.post('/api/subscription/notify-payment', async (req, res) => {
 app.get('/api/load/:name', async (req, res) => {
   const save = await readSave(req.params.name);
   if (!save) return res.status(404).json({ error: 'Partida no encontrada' });
+  if (isolateWorldCollections(save)) {
+    writeSave(save).catch(() => {});
+  }
   const { passwordHash, ...publicSave } = save;
   res.json(publicSave);
 });

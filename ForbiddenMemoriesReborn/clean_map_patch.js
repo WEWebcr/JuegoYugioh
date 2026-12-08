@@ -2500,6 +2500,7 @@ window.customShowMain = function() {
                     sessionStorage.setItem('FMR_SESSION', JSON.stringify({ name: actualName, password: pass })); 
                 } catch(_) {}
                 
+                if (typeof window.cleanSaveCollection === 'function') window.cleanSaveCollection(save);
                 window.memorySave = save;
                 origSet('FMR_REBORN_STORY_V3000', JSON.stringify(save));
                 if (actualName) origSet('FMR_SAVE_' + actualName, JSON.stringify(save));
@@ -2624,7 +2625,8 @@ window.showLoginForTrade = function(onSuccess) {
                     let save = JSON.parse(localSaveStr);
                     window.activeAccount = name;
                     window.currentPassword = pass;
-                    window.memorySave = save;
+                    if (typeof window.cleanSaveCollection === 'function') window.cleanSaveCollection(save);
+                window.memorySave = save;
                     overlay.remove();
                     if (typeof onSuccess === 'function') onSuccess();
                     return;
@@ -4042,19 +4044,23 @@ window.MUNDO3_ALLOWED_STAPLES = new Set([
 window.is5DCard = function(cardOrName) {
   if (!cardOrName) return false;
   var name = (typeof cardOrName === 'string' ? cardOrName : (cardOrName.name || '')).trim();
+  if (window.ZEXAL_CARD_NAMES && window.ZEXAL_CARD_NAMES.has(name)) return false;
+  if (window.XYZ_CARD_NAMES && window.XYZ_CARD_NAMES.has(name)) return false;
   if (window.FIVE_D_CARD_NAMES && window.FIVE_D_CARD_NAMES.has(name)) return true;
   var meta = (typeof cardOrName === 'object' && cardOrName.kind) ? cardOrName : (window.getCardMetadata ? window.getCardMetadata(name) : null);
   if (meta) {
+    if (meta.world === 4 || meta.kind === 'XYZ') return false;
     if (meta.world === 3 || meta.kind === 'SYNCHRO' || meta.isTuner === true) return true;
     var num = Number(meta.num || meta.id || 0);
-    if (num >= 950 && num <= 1100) return true;
+    if (num >= 950 && num <= 1099) return true;
   }
   if (window.CARDS_DATA && Array.isArray(window.CARDS_DATA)) {
     var cd = window.CARDS_DATA.find(function(c) { return c && c.name === name; });
     if (cd) {
+      if (cd.world === 4 || cd.kind === 'XYZ') return false;
       if (cd.world === 3 || cd.kind === 'SYNCHRO' || cd.isTuner === true) return true;
       var id = Number(cd.id || 0);
-      if (id >= 950 && id <= 1100) return true;
+      if (id >= 950 && id <= 1099) return true;
     }
   }
   return false;
@@ -4263,32 +4269,31 @@ window.customShowMap = function() {
     let curWorld = isZexal ? 4 : (is5D ? 3 : (isGX ? 2 : 1));
     window.playCustomMusic(window.getMapBgm(curWorld));
 
-    // Inicializar Starter Deck y Colección para Mundo 4 si entra por primera vez
+    if (typeof window.cleanSaveCollection === 'function') window.cleanSaveCollection(s);
+
+    // Inicializar Starter Deck y Colección para Mundo 4 si entra por primera vez (SIN tocar s.collection ni s.deck de Mundo 1/2)
     if (isZexal) {
         s.decksMundo4 = s.decksMundo4 || {};
+        s.collectionMundo4 = s.collectionMundo4 || {};
         var isDeckInvalid = !s.decksMundo4['Principal'] || s.decksMundo4['Principal'].length !== 40 || 
                             s.decksMundo4['Principal'].some(c => !window.isCardAllowedInWorld(c, 4)) || 
                             window.isTaintedTristanDeck(s.decksMundo4['Principal']);
         if (isDeckInvalid) {
             s.decksMundo4['Principal'] = window.generateZexalStarterDeck();
-            s.decksMundo4['Extra'] = window.generateZexalExtraDeck();
+            s.decksMundo4['Extra'] = Array.isArray(s.decksMundo4['Extra']) && s.decksMundo4['Extra'].length > 0
+                ? s.decksMundo4['Extra']
+                : window.generateZexalExtraDeck();
             s.activeDeckMundo4 = 'Principal';
-            s.collectionMundo4 = s.collectionMundo4 || {};
             s.decksMundo4['Principal'].forEach(n => {
                 s.collectionMundo4[n] = Math.max(s.collectionMundo4[n] || 0, s.decksMundo4['Principal'].filter(x => x === n).length);
             });
             s.decksMundo4['Extra'].forEach(n => {
                 s.collectionMundo4[n] = Math.max(s.collectionMundo4[n] || 0, s.decksMundo4['Extra'].filter(x => x === n).length);
             });
-            s.deck = [...s.decksMundo4['Principal']];
-            s.extra = [...s.decksMundo4['Extra']];
-            s.collection = s.collectionMundo4;
             if (window.persistUserSave) window.persistUserSave(s);
             else origSet('FMR_SAVE_' + window.activeAccount, JSON.stringify(s));
-        } else {
-            s.deck = [...(s.decksMundo4[s.activeDeckMundo4] || s.decksMundo4['Principal'])];
-            s.extra = [...(s.decksMundo4['Extra'] || [])];
-            s.collection = s.collectionMundo4;
+        } else if (!s.activeDeckMundo4 || s.activeDeckMundo4 === 'Extra' || !s.decksMundo4[s.activeDeckMundo4]) {
+            s.activeDeckMundo4 = 'Principal';
         }
     } else if (is5D) {
         s.decksMundo3 = s.decksMundo3 || {};
@@ -4526,7 +4531,6 @@ window.customShowMap = function() {
             s.world = 4;
             let m4Act = (s.activeDeckMundo4 && s.decksMundo4 && s.decksMundo4[s.activeDeckMundo4]) ? s.activeDeckMundo4 : 'Principal';
             s.activeDeckMundo4 = m4Act;
-            if (s.decksMundo4 && s.decksMundo4[m4Act]) s.deck = [...s.decksMundo4[m4Act]];
             if (window.persistUserSave) window.persistUserSave(s);
             else origSet('FMR_SAVE_' + window.activeAccount, JSON.stringify(s));
             window.customShowMap();
@@ -4539,7 +4543,6 @@ window.customShowMap = function() {
             s.world = 3;
             let m3Act = (s.activeDeckMundo3 && s.decksMundo3 && s.decksMundo3[s.activeDeckMundo3]) ? s.activeDeckMundo3 : 'Principal';
             s.activeDeckMundo3 = m3Act;
-            if (s.decksMundo3 && s.decksMundo3[m3Act]) s.deck = [...s.decksMundo3[m3Act]];
             if (window.persistUserSave) window.persistUserSave(s);
             else origSet('FMR_SAVE_' + window.activeAccount, JSON.stringify(s));
             window.customShowMap();
@@ -5696,14 +5699,35 @@ window.cleanSaveCollection = function(s) {
     modified = true;
   }
 
-  // 1. Limpieza y aislamiento estricto de colecciones
-  s.collection = s.collection || {};
-  s.collectionMundo3 = s.collectionMundo3 || {};
+  // 1. Limpieza y aislamiento estricto de colecciones (Mundos 1/2, Mundo 3 5D's, Mundo 4 ZEXAL)
+  s.collection = (s.collection && typeof s.collection === 'object') ? Object.assign({}, s.collection) : {};
+  s.collectionMundo3 = (s.collectionMundo3 && typeof s.collectionMundo3 === 'object') ? Object.assign({}, s.collectionMundo3) : {};
+  s.collectionMundo4 = (s.collectionMundo4 && typeof s.collectionMundo4 === 'object') ? Object.assign({}, s.collectionMundo4) : {};
 
-  // Mover cartas 5D's que hayan caído en s.collection hacia s.collectionMundo3
+  var isZexalOrXyz = function(cardName) {
+    return (typeof window.isZexalCard === 'function' && window.isZexalCard(cardName)) ||
+           (typeof window.isXyzCard === 'function' && window.isXyzCard(cardName));
+  };
+  var is5DOrSynchro = function(cardName) {
+    if (isZexalOrXyz(cardName)) return false;
+    return (typeof window.is5DCard === 'function' && window.is5DCard(cardName)) ||
+           (typeof window.isSynchroCard === 'function' && window.isSynchroCard(cardName));
+  };
+
+  // 1a. Limpiar s.collection (Mundos 1 y 2): mover cartas ZEXAL -> Mundo 4 y cartas 5D's -> Mundo 3
   Object.keys(s.collection).forEach(function(k) {
-    if (typeof window.is5DCard === 'function' && window.is5DCard(k)) {
-      s.collectionMundo3[k] = Math.max(s.collectionMundo3[k] || 0, s.collection[k]);
+    var qty = Number(s.collection[k]) || 0;
+    if (qty <= 0) {
+      delete s.collection[k];
+      modified = true;
+      return;
+    }
+    if (isZexalOrXyz(k)) {
+      s.collectionMundo4[k] = Math.max(Number(s.collectionMundo4[k]) || 0, qty);
+      delete s.collection[k];
+      modified = true;
+    } else if (is5DOrSynchro(k)) {
+      s.collectionMundo3[k] = Math.max(Number(s.collectionMundo3[k]) || 0, qty);
       delete s.collection[k];
       modified = true;
     } else if (typeof window.isCardProgrammed === 'function' && !window.isCardProgrammed(k)) {
@@ -5714,23 +5738,54 @@ window.cleanSaveCollection = function(s) {
     }
   });
 
-  // Mover cartas clásicas que hayan caído en s.collectionMundo3 hacia s.collection
+  // 1b. Limpiar s.collectionMundo3 (Mundo 3 5D's): mover ZEXAL -> Mundo 4 y no permitidas en 5D's -> Mundo 1/2
   Object.keys(s.collectionMundo3).forEach(function(k) {
-    if (typeof window.isCardAllowedInWorld === 'function' && !window.isCardAllowedInWorld(k, 3)) {
-      s.collection[k] = Math.max(s.collection[k] || 0, s.collectionMundo3[k]);
+    var qty = Number(s.collectionMundo3[k]) || 0;
+    if (qty <= 0) {
+      delete s.collectionMundo3[k];
+      modified = true;
+      return;
+    }
+    if (isZexalOrXyz(k)) {
+      s.collectionMundo4[k] = Math.max(Number(s.collectionMundo4[k]) || 0, qty);
+      delete s.collectionMundo3[k];
+      modified = true;
+    } else if (typeof window.isCardAllowedInWorld === 'function' && !window.isCardAllowedInWorld(k, 3)) {
+      s.collection[k] = Math.max(Number(s.collection[k]) || 0, qty);
       delete s.collectionMundo3[k];
       modified = true;
     }
   });
 
-  // 2. Extra Deck en Mundo 1/2 no existe: migrar cartas al destino correcto
+  // 1c. Limpiar s.collectionMundo4 (Mundo 4 ZEXAL): mover 5D's -> Mundo 3 y no permitidas en ZEXAL -> Mundo 1/2
+  Object.keys(s.collectionMundo4).forEach(function(k) {
+    var qty = Number(s.collectionMundo4[k]) || 0;
+    if (qty <= 0) {
+      delete s.collectionMundo4[k];
+      modified = true;
+      return;
+    }
+    if (is5DOrSynchro(k)) {
+      s.collectionMundo3[k] = Math.max(Number(s.collectionMundo3[k]) || 0, qty);
+      delete s.collectionMundo4[k];
+      modified = true;
+    } else if (typeof window.isCardAllowedInWorld === 'function' && !window.isCardAllowedInWorld(k, 4)) {
+      s.collection[k] = Math.max(Number(s.collection[k]) || 0, qty);
+      delete s.collectionMundo4[k];
+      modified = true;
+    }
+  });
+
+  // 2. Extra Deck legado (s.extra): migrar cada carta al mundo correcto (NUNCA volcar XYZ en s.collection)
   if (s.extra && Array.isArray(s.extra) && s.extra.length > 0) {
     s.extra.forEach(function(cardName) {
       if (cardName) {
-        if (typeof window.is5DCard === 'function' && window.is5DCard(cardName)) {
-          s.collectionMundo3[cardName] = (s.collectionMundo3[cardName] || 0) + 1;
+        if (isZexalOrXyz(cardName)) {
+          s.collectionMundo4[cardName] = Math.max(Number(s.collectionMundo4[cardName]) || 0, 1);
+        } else if (is5DOrSynchro(cardName)) {
+          s.collectionMundo3[cardName] = Math.max(Number(s.collectionMundo3[cardName]) || 0, 1);
         } else {
-          s.collection[cardName] = (s.collection[cardName] || 0) + 1;
+          s.collection[cardName] = Math.max(Number(s.collection[cardName]) || 0, 1);
         }
         modified = true;
       }
@@ -5739,7 +5794,7 @@ window.cleanSaveCollection = function(s) {
     modified = true;
   }
 
-  // 3. Limpiar decks clásicos (s.decks y s.deck) de cualquier carta 5D's
+  // 3. Limpiar decks clásicos (s.decks y s.deck) de cualquier carta 5D's o ZEXAL
   var defaultFillers = ['Celtic Guardian', 'Silver Fang', 'Mammoth Graveyard', 'Feral Imp', 'Winged Dragon, Guardian of the Fortress #1', 'Baby Dragon', 'Battle Ox'];
   function sanitizeClassicDeck(deckArr) {
     if (!Array.isArray(deckArr)) return deckArr;
@@ -5750,7 +5805,7 @@ window.cleanSaveCollection = function(s) {
           return false;
         }
       }
-      if (typeof window.is5DCard === 'function' && window.is5DCard(cardName)) {
+      if (is5DOrSynchro(cardName) || isZexalOrXyz(cardName)) {
         modified = true;
         return false;
       }
@@ -5767,12 +5822,6 @@ window.cleanSaveCollection = function(s) {
     return filtered;
   }
 
-  if (Array.isArray(s.deck)) {
-    s.deck = sanitizeClassicDeck(s.deck);
-    s.deck.forEach(function(c) {
-      s.collection[c] = Math.max(s.collection[c] || 0, s.deck.filter(function(x) { return x === c; }).length);
-    });
-  }
   if (s.decks && typeof s.decks === 'object') {
     for (var dName in s.decks) {
       if (dName.endsWith('_extra') || dName === 'Extra') {
@@ -5780,10 +5829,12 @@ window.cleanSaveCollection = function(s) {
         if (Array.isArray(exList)) {
           exList.forEach(function(cName) {
             if (cName) {
-              if (typeof window.is5DCard === 'function' && window.is5DCard(cName)) {
-                s.collectionMundo3[cName] = (s.collectionMundo3[cName] || 0) + 1;
+              if (isZexalOrXyz(cName)) {
+                s.collectionMundo4[cName] = Math.max(Number(s.collectionMundo4[cName]) || 0, 1);
+              } else if (is5DOrSynchro(cName)) {
+                s.collectionMundo3[cName] = Math.max(Number(s.collectionMundo3[cName]) || 0, 1);
               } else {
-                s.collection[cName] = (s.collection[cName] || 0) + 1;
+                s.collection[cName] = Math.max(Number(s.collection[cName]) || 0, 1);
               }
               modified = true;
             }
@@ -5792,9 +5843,16 @@ window.cleanSaveCollection = function(s) {
         delete s.decks[dName];
         modified = true;
       } else if (Array.isArray(s.decks[dName])) {
-        var synchroCount = s.decks[dName].filter(function(c) { return window.isSynchroCard && window.isSynchroCard(c); }).length;
-        var fiveDCount = s.decks[dName].filter(function(c) { return window.is5DCard && window.is5DCard(c); }).length;
-        if (dName === 'Principal' || synchroCount > 0 || fiveDCount > 0) {
+        var zexalCount = s.decks[dName].filter(function(c) { return isZexalOrXyz(c); }).length;
+        var fiveDCount = s.decks[dName].filter(function(c) { return is5DOrSynchro(c); }).length;
+        if (zexalCount > 0) {
+          s.decksMundo4 = s.decksMundo4 || {};
+          if (!s.decksMundo4[dName]) {
+            s.decksMundo4[dName] = s.decks[dName].slice();
+          }
+          delete s.decks[dName];
+          modified = true;
+        } else if (dName === 'Principal' || fiveDCount > 0) {
           s.decksMundo3 = s.decksMundo3 || {};
           if (!s.decksMundo3[dName]) {
             s.decksMundo3[dName] = s.decks[dName].slice();
@@ -5813,8 +5871,13 @@ window.cleanSaveCollection = function(s) {
   delete s.decks['Extra'];
   delete s.decks['Principal'];
   var classicKeys = Object.keys(s.decks);
+  var rawDeckIsForeign = Array.isArray(s.deck) && s.deck.some(function(c) { return is5DOrSynchro(c) || isZexalOrXyz(c); });
   if (classicKeys.length === 0) {
-    s.decks['Deck 1'] = (Array.isArray(s.deck) && s.deck.length === 40) ? [...s.deck] : [...(window.FMR_CANONICAL_STARTER_DECK || [])];
+    if (Array.isArray(s.deck) && s.deck.length === 40 && !rawDeckIsForeign) {
+      s.decks['Deck 1'] = sanitizeClassicDeck(s.deck);
+    } else {
+      s.decks['Deck 1'] = [...(window.FMR_CANONICAL_STARTER_DECK || [])];
+    }
     classicKeys = ['Deck 1'];
     modified = true;
   }
@@ -5823,12 +5886,25 @@ window.cleanSaveCollection = function(s) {
     modified = true;
   }
 
+  // Sincronizar s.deck SOLO con el deck clásico activo (NUNCA dejar cartas 5D's ni ZEXAL en s.deck ni volcarlas en s.collection)
+  if (!Array.isArray(s.deck) || rawDeckIsForeign || s.deck.length !== 40) {
+    s.deck = [...(s.decks[s.activeDeck] || window.FMR_CANONICAL_STARTER_DECK || [])];
+    modified = true;
+  } else {
+    s.deck = sanitizeClassicDeck(s.deck);
+  }
+  s.deck.forEach(function(c) {
+    if (!is5DOrSynchro(c) && !isZexalOrXyz(c)) {
+      s.collection[c] = Math.max(s.collection[c] || 0, s.deck.filter(function(x) { return x === c; }).length);
+    }
+  });
+
   // 4. Limpiar decks de Mundo 3 (s.decksMundo3)
   if (s.decksMundo3 && typeof s.decksMundo3 === 'object') {
     delete s.decksMundo3['Deck 1'];
     for (var m3Key in s.decksMundo3) {
       if (m3Key !== 'Principal' && m3Key !== 'Extra') {
-        var has5D = Array.isArray(s.decksMundo3[m3Key]) && s.decksMundo3[m3Key].some(function(c) { return window.is5DCard && window.is5DCard(c); });
+        var has5D = Array.isArray(s.decksMundo3[m3Key]) && s.decksMundo3[m3Key].some(function(c) { return is5DOrSynchro(c); });
         if (!has5D) {
           delete s.decksMundo3[m3Key];
           modified = true;
@@ -5855,6 +5931,11 @@ window.cleanSaveCollection = function(s) {
       var synchros = [];
       var filtered = deckArr.filter(function(cardName) {
         if (!window.isCardProgrammed(cardName)) {
+          modified = true;
+          return false;
+        }
+        if (isZexalOrXyz(cardName)) {
+          s.collectionMundo4[cardName] = Math.max(Number(s.collectionMundo4[cardName]) || 0, 1);
           modified = true;
           return false;
         }
@@ -5887,13 +5968,94 @@ window.cleanSaveCollection = function(s) {
       if (m3Key === 'Extra') {
         if (Array.isArray(s.decksMundo3['Extra'])) {
           s.decksMundo3['Extra'] = s.decksMundo3['Extra'].filter(function(c) {
-            return typeof window.is5DCard === 'function' && window.is5DCard(c) && (typeof window.isSynchroCard === 'function' ? window.isSynchroCard(c) : true);
+            return is5DOrSynchro(c) && (typeof window.isSynchroCard === 'function' ? window.isSynchroCard(c) : true);
           });
         }
       } else if (Array.isArray(s.decksMundo3[m3Key])) {
         s.decksMundo3[m3Key] = sanitizeMundo3Deck(s.decksMundo3[m3Key]);
       }
     }
+  }
+
+  // 5. Limpiar decks de Mundo 4 (s.decksMundo4)
+  if (s.decksMundo4 && typeof s.decksMundo4 === 'object') {
+    delete s.decksMundo4['Deck 1'];
+    for (var m4Key in s.decksMundo4) {
+      if (m4Key !== 'Principal' && m4Key !== 'Extra') {
+        var hasZexal = Array.isArray(s.decksMundo4[m4Key]) && s.decksMundo4[m4Key].some(function(c) { return isZexalOrXyz(c); });
+        if (!hasZexal) {
+          delete s.decksMundo4[m4Key];
+          modified = true;
+        }
+      }
+    }
+    if (s.activeDeckMundo4 === 'Extra' || !s.activeDeckMundo4 || !s.decksMundo4[s.activeDeckMundo4]) {
+      s.activeDeckMundo4 = 'Principal';
+      modified = true;
+    }
+    if (s.decksMundo4['Principal'] && (s.decksMundo4['Principal'].length !== 40 || window.isTaintedTristanDeck(s.decksMundo4['Principal']))) {
+      s.decksMundo4['Principal'] = window.generateZexalStarterDeck ? window.generateZexalStarterDeck() : [];
+      if (!Array.isArray(s.decksMundo4['Extra'])) {
+        s.decksMundo4['Extra'] = window.generateZexalExtraDeck ? window.generateZexalExtraDeck() : [];
+      }
+      s.decksMundo4['Principal'].forEach(function(n) { s.collectionMundo4[n] = Math.max(s.collectionMundo4[n] || 0, 1); });
+      s.decksMundo4['Extra'].forEach(function(n) { s.collectionMundo4[n] = Math.max(s.collectionMundo4[n] || 0, 1); });
+      modified = true;
+    }
+
+    var defaultM4Fillers = ['Gagaga Magician', 'Gogogo Golem', 'Kagetokage', 'Goblindbergh', 'Tin Goldfish'];
+    function sanitizeMundo4Deck(deckArr) {
+      if (!Array.isArray(deckArr)) return deckArr;
+      var xyzs = [];
+      var filtered = deckArr.filter(function(cardName) {
+        if (is5DOrSynchro(cardName)) {
+          s.collectionMundo3[cardName] = Math.max(Number(s.collectionMundo3[cardName]) || 0, 1);
+          modified = true;
+          return false;
+        }
+        if (typeof window.isCardAllowedInWorld === 'function' && !window.isCardAllowedInWorld(cardName, 4)) {
+          modified = true;
+          return false;
+        }
+        if (typeof window.isXyzCard === 'function' && window.isXyzCard(cardName)) {
+          xyzs.push(cardName);
+          modified = true;
+          return false;
+        }
+        return true;
+      });
+      if (xyzs.length > 0) {
+        xyzs.forEach(function(xc) {
+          s.collectionMundo4[xc] = Math.max(s.collectionMundo4[xc] || 0, 1);
+        });
+      }
+      var fIdx = 0;
+      while (filtered.length < 40 && filtered.length > 0) {
+        var fill = defaultM4Fillers[fIdx % defaultM4Fillers.length];
+        filtered.push(fill);
+        s.collectionMundo4[fill] = Math.max(s.collectionMundo4[fill] || 0, filtered.filter(function(x) { return x === fill; }).length);
+        fIdx++;
+        modified = true;
+      }
+      return filtered;
+    }
+
+    for (var m4Key in s.decksMundo4) {
+      if (m4Key === 'Extra') {
+        if (Array.isArray(s.decksMundo4['Extra'])) {
+          s.decksMundo4['Extra'] = s.decksMundo4['Extra'].filter(function(c) {
+            return typeof window.isXyzCard === 'function' ? window.isXyzCard(c) : isZexalOrXyz(c);
+          });
+        }
+      } else if (Array.isArray(s.decksMundo4[m4Key])) {
+        s.decksMundo4[m4Key] = sanitizeMundo4Deck(s.decksMundo4[m4Key]);
+      }
+    }
+  }
+
+  if (s._worldIsolationVersion !== 2) {
+    s._worldIsolationVersion = 2;
+    modified = true;
   }
 
   if (modified) {
@@ -6566,6 +6728,10 @@ window.customShowShop = function() {
     s.collectionMundo3 = s.collectionMundo3 || {};
     s.collectionMundo4 = s.collectionMundo4 || {};
 
+    let shopCollection = s.collection;
+    let shopDeck = [];
+    let shopExtra = [];
+
     if (isZexal) {
         if (!s.activeDeckMundo4 || s.activeDeckMundo4 === 'Extra' || !s.decksMundo4[s.activeDeckMundo4]) {
             s.activeDeckMundo4 = 'Principal';
@@ -6583,9 +6749,9 @@ window.customShowShop = function() {
                 s.collectionMundo4[n] = Math.max(s.collectionMundo4[n] || 0, s.decksMundo4['Extra'].filter(x => x === n).length);
             });
         }
-        s.extra = Array.isArray(s.decksMundo4['Extra']) ? s.decksMundo4['Extra'] : [];
-        s.deck = [...(s.decksMundo4[s.activeDeckMundo4] || s.decksMundo4['Principal'] || [])];
-        s.collection = s.collectionMundo4;
+        shopExtra = Array.isArray(s.decksMundo4['Extra']) ? [...s.decksMundo4['Extra']] : [];
+        shopDeck = [...(s.decksMundo4[s.activeDeckMundo4] || s.decksMundo4['Principal'] || [])];
+        shopCollection = s.collectionMundo4;
     } else if (is5D) {
         if (!s.activeDeckMundo3 || s.activeDeckMundo3 === 'Extra' || !s.decksMundo3[s.activeDeckMundo3]) {
             s.activeDeckMundo3 = 'Principal';
@@ -6603,9 +6769,9 @@ window.customShowShop = function() {
                 s.collectionMundo3[n] = Math.max(s.collectionMundo3[n] || 0, s.decksMundo3['Extra'].filter(x => x === n).length);
             });
         }
-        s.extra = Array.isArray(s.decksMundo3['Extra']) ? s.decksMundo3['Extra'] : [];
-        s.deck = [...(s.decksMundo3[s.activeDeckMundo3] || s.decksMundo3['Principal'] || [])];
-        s.collection = s.collectionMundo3;
+        shopExtra = Array.isArray(s.decksMundo3['Extra']) ? [...s.decksMundo3['Extra']] : [];
+        shopDeck = [...(s.decksMundo3[s.activeDeckMundo3] || s.decksMundo3['Principal'] || [])];
+        shopCollection = s.collectionMundo3;
     } else {
         if (Object.keys(s.decks).length === 0) {
             s.decks['Deck 1'] = [...(s.deck && s.deck.length === 40 ? s.deck : [])];
@@ -6614,7 +6780,9 @@ window.customShowShop = function() {
             let kList = Object.keys(s.decks).filter(k => k !== 'Extra');
             s.activeDeck = kList[0] || 'Deck 1';
         }
-        s.deck = [...(s.decks[s.activeDeck] || [])];
+        shopDeck = [...(s.decks[s.activeDeck] || [])];
+        shopExtra = [];
+        shopCollection = s.collection;
     }
     
     let existingOverlay = document.getElementById('custom-shop-dashboard');
@@ -6671,7 +6839,7 @@ window.customShowShop = function() {
                 💰 ${s.pm || 0} PM
             </div>
             <div id="shop-deck-count" style="background:#222; border:1px solid #555; padding:8px 16px; border-radius:6px; font-weight:bold; font-size:14px;">
-                DECK: <span style="color:${s.deck.length === 40 ? '#4caf50' : '#f44336'}">${s.deck.length}</span>/40
+                DECK: <span style="color:${shopDeck.length === 40 ? '#4caf50' : '#f44336'}">${shopDeck.length}</span>/40
             </div>
             <button id="btn-exit-shop" style="background:#8b0000; color:#fff; border:2px solid #ff4d4d; padding:9px 18px; border-radius:6px; cursor:pointer; font-weight:bold; font-family:VT323, monospace; font-size:16px;">VOLVER</button>
         </div>
@@ -6738,19 +6906,21 @@ window.customShowShop = function() {
         if (isZexal) {
             let aKey = (s.activeDeckMundo4 && s.activeDeckMundo4 !== 'Extra') ? s.activeDeckMundo4 : 'Principal';
             s.decksMundo4 = s.decksMundo4 || {};
-            s.decksMundo4[aKey] = [...s.deck];
-            s.decksMundo4['Extra'] = [...(s.extra || [])];
-            s.collectionMundo4 = s.collection;
+            s.decksMundo4[aKey] = [...shopDeck];
+            s.decksMundo4['Extra'] = [...shopExtra];
+            s.collectionMundo4 = shopCollection;
         } else if (is5D) {
             let aKey = (s.activeDeckMundo3 && s.activeDeckMundo3 !== 'Extra') ? s.activeDeckMundo3 : 'Principal';
             s.decksMundo3 = s.decksMundo3 || {};
-            s.decksMundo3[aKey] = [...s.deck];
-            s.decksMundo3['Extra'] = [...(s.extra || [])];
-            s.collectionMundo3 = s.collection;
+            s.decksMundo3[aKey] = [...shopDeck];
+            s.decksMundo3['Extra'] = [...shopExtra];
+            s.collectionMundo3 = shopCollection;
         } else {
             let aKey = (s.activeDeck && s.activeDeck !== 'Extra') ? s.activeDeck : 'Deck 1';
             s.decks = s.decks || {};
-            s.decks[aKey] = [...s.deck];
+            s.decks[aKey] = [...shopDeck];
+            s.deck = [...shopDeck];
+            s.collection = shopCollection;
         }
         if (window.persistUserSave) window.persistUserSave(s);
         else {
@@ -6761,12 +6931,12 @@ window.customShowShop = function() {
 
     function renderShopRows() {
         let counts = {};
-        s.deck.forEach(n => counts[n] = (counts[n]||0) + 1);
+        shopDeck.forEach(n => counts[n] = (counts[n]||0) + 1);
         
         let pmEl = document.getElementById('shop-pm-balance');
         if (pmEl) pmEl.innerHTML = `💰 ${s.pm || 0} PM`;
         let deckEl = document.getElementById('shop-deck-count');
-        if (deckEl) deckEl.innerHTML = `DECK: <span style="color:${s.deck.length === 40 ? '#4caf50' : '#f44336'}">${s.deck.length}</span>/40${(isZexal || is5D) ? ` <span style="color:${isZexal ? '#ffd700' : '#00e5ff'}; margin-left:6px;">EXTRA: ${(s.extra || []).length}/15</span>` : ''}`;
+        if (deckEl) deckEl.innerHTML = `DECK: <span style="color:${shopDeck.length === 40 ? '#4caf50' : '#f44336'}">${shopDeck.length}</span>/40${(isZexal || is5D) ? ` <span style="color:${isZexal ? '#ffd700' : '#00e5ff'}; margin-left:6px;">EXTRA: ${shopExtra.length}/15</span>` : ''}`;
         
         tbody.innerHTML = '';
         let query = (searchInput.value || '').toLowerCase();
@@ -7026,7 +7196,9 @@ window.customShowShop = function() {
             let isSpell = info.isSpell || isField || isEquip;
 
             let isSynchroItem = is5D && (item.kind === 'SYNCHRO' || (item.tier && item.tier.includes('SINCRON')) || (window.isSynchroCard && window.isSynchroCard(item.name)));
-            let isExtraItem = isSynchroItem || (typeof isFusionOrExtra === 'function' && isFusionOrExtra(item));
+            let isXyzItem = isZexal && (item.kind === 'XYZ' || (item.tier && item.tier.includes('XYZ')) || (window.isXyzCard && window.isXyzCard(item.name)));
+            let isExtraShopItem = isSynchroItem || isXyzItem;
+            let isExtraItem = isExtraShopItem || (typeof isFusionOrExtra === 'function' && isFusionOrExtra(item));
             let isMainMonster = (info.isMonster || item.kind === 'MONSTER') && !isExtraItem;
 
             if (fType === 'MONSTER' && (!info.isMonster && !isExtraItem)) return;
@@ -7037,38 +7209,38 @@ window.customShowShop = function() {
             if (fType === 'SPELL_FIELD' && (!isSpell || !isField)) return;
             if (fType === 'SPELL_EQUIP' && (!isSpell || !isEquip)) return;
             if (fType === 'TRAP' && !info.isTrap) return;
-            let ownCount = s.collection[item.name] || 0;
-            let inDeck = isSynchroItem ? ((s.extra || []).filter(x => x === item.name).length) : (counts[item.name] || 0);
-            let canBuy = (s.pm >= item.price) && (ownCount < 3 || isSynchroItem);
-            let canAddToDeck = (ownCount > inDeck) && (isSynchroItem ? ((s.extra || []).length < 15) : (s.deck.length <= 40));
+            let ownCount = shopCollection[item.name] || 0;
+            let inDeck = isExtraShopItem ? (shopExtra.filter(x => x === item.name).length) : (counts[item.name] || 0);
+            let canBuy = (s.pm >= item.price) && (ownCount < 3 || isExtraShopItem);
+            let canAddToDeck = (ownCount > inDeck) && (isExtraShopItem ? (shopExtra.length < 15) : (shopDeck.length <= 40));
             let canRemoveFromDeck = inDeck > 0;
             
-            let cardColor = isSynchroItem ? '#e0e0e0' : (info.isMonster ? '#d4af37' : (info.isTrap ? '#ff80ab' : '#4caf50'));
+            let cardColor = isXyzItem ? '#ffd700' : (isSynchroItem ? '#e0e0e0' : (info.isMonster ? '#d4af37' : (info.isTrap ? '#ff80ab' : '#4caf50')));
             
             let tr = document.createElement('tr');
             tr.style.cssText = 'border-bottom: 1px solid #333; transition: background 0.15s; cursor: pointer;';
             tr.onmouseover = () => {
                 tr.style.background = '#282834';
                 previewImg.src = info.imgUrl;
-                let atkDef = (info.isMonster || isSynchroItem) ? `<br><br><span style="color:#ff5252; font-weight:bold;">⚔ ATK ${info.atk}</span> / <span style="color:#2196f3; font-weight:bold;">🛡 DEF ${info.def}</span>` : '';
+                let atkDef = (info.isMonster || isExtraShopItem) ? `<br><br><span style="color:#ff5252; font-weight:bold;">⚔ ATK ${info.atk}</span> / <span style="color:#2196f3; font-weight:bold;">🛡 DEF ${info.def}</span>` : '';
                 previewText.innerHTML = `
                     <div style="font-weight:bold; font-size:18px; color:${cardColor}; margin-bottom: 5px;">${info.name}</div>
                     <div style="font-size:13px; color:#aaa;">[${info.type}] ${info.attr !== '-' ? ' · ' + info.attr : ''} · <span style="color:#ffd700;">${item.tier}</span></div>
                     ${atkDef}
                     <div style="margin-top:10px; color:#ffe082; font-size:13px; line-height:1.4;">${item.desc || info.desc}</div>
                     <div style="margin-top:12px; padding-top:8px; border-top:1px solid #444; font-size:12px; color:#ccc;">
-                        En Colección: <b style="color:#fff;">${ownCount}</b> · ${isSynchroItem ? 'En Extra Deck' : 'En tu Deck'}: <b style="color:#81c784;">${inDeck}</b>/3
+                        En Colección: <b style="color:#fff;">${ownCount}</b> · ${isExtraShopItem ? 'En Extra Deck' : 'En tu Deck'}: <b style="color:#81c784;">${inDeck}</b>/3
                     </div>
                 `;
             };
             tr.onmouseout = () => tr.style.background = 'transparent';
             
-            let statDisplay = (info.isMonster || isSynchroItem) ? `<span style="color:#ff5252; font-weight:bold;">${info.atk}</span> / <span style="color:#2196f3; font-weight:bold;">${info.def}</span>${isSynchroItem ? ` <span style="color:#00e5ff; font-size:11px;">(★${info.level || item.level || 0})</span>` : ''}` : `<span style="color:#aaa; font-size:12px;">${item.tier}</span>`;
+            let statDisplay = (info.isMonster || isExtraShopItem) ? `<span style="color:#ff5252; font-weight:bold;">${info.atk}</span> / <span style="color:#2196f3; font-weight:bold;">${info.def}</span>${isExtraShopItem ? ` <span style="color:${isXyzItem ? '#ffd700' : '#00e5ff'}; font-size:11px;">(${isXyzItem ? 'R' : '★'}${info.level || item.level || 0})</span>` : ''}` : `<span style="color:#aaa; font-size:12px;">${item.tier}</span>`;
             
             tr.innerHTML = `
                 <td style="padding: 10px 12px; color: #888;">#${String(info.num).replace(/[^\d]/g, '').padStart(3, '0')}</td>
                 <td style="padding: 10px 12px; font-weight: bold; color: ${cardColor};">${info.name}</td>
-                <td style="padding: 10px 12px; font-size:13px;">${isSynchroItem ? 'Sincronía (Extra)' : (info.isMonster ? info.type : (info.isTrap ? 'Trampa' : (isField ? 'Magia (Campo)' : (isEquip ? 'Magia (Equipo)' : 'Magia (Normal)'))))}</td>
+                <td style="padding: 10px 12px; font-size:13px;">${isXyzItem ? 'Xyz (Extra)' : (isSynchroItem ? 'Sincronía (Extra)' : (info.isMonster ? info.type : (info.isTrap ? 'Trampa' : (isField ? 'Magia (Campo)' : (isEquip ? 'Magia (Equipo)' : 'Magia (Normal)')))))}</td>
                 <td style="padding: 10px 12px;">${statDisplay}</td>
                 <td style="padding: 10px 12px; text-align:center; font-weight:bold; color:#ffd700;">${item.price} PM</td>
                 <td style="padding: 10px 12px; text-align:center; font-weight:bold;">
@@ -7082,7 +7254,7 @@ window.customShowShop = function() {
                         ${s.pm < item.price ? 'SIN PM' : '🛒 COMPRAR'}
                     </button>
                     <button class="shop-add-btn" style="background:#2e7d32; color:#fff; border:none; padding:7px 10px; border-radius:4px; font-weight:bold; font-size:12px; cursor:${canAddToDeck ? 'pointer' : 'not-allowed'}; opacity:${canAddToDeck ? '1' : '0.4'}; margin-right:4px;" title="Equipar al Deck">
-                        ➕ ${isSynchroItem ? 'AL EXTRA' : 'AL DECK'}
+                        ➕ ${isExtraShopItem ? 'AL EXTRA' : 'AL DECK'}
                     </button>
                     <button class="shop-rem-btn" style="background:#c62828; color:#fff; border:none; padding:7px 10px; border-radius:4px; font-weight:bold; font-size:12px; cursor:${canRemoveFromDeck ? 'pointer' : 'not-allowed'}; opacity:${canRemoveFromDeck ? '1' : '0.4'};" title="Quitar del Deck">
                         ➖ QUITAR
@@ -7097,11 +7269,10 @@ window.customShowShop = function() {
                 if (!canBuy) return;
                 window.playViolinClick && window.playViolinClick();
                 s.pm -= item.price;
-                s.collection = s.collection || {};
-                s.collection[item.name] = (s.collection[item.name] || 0) + 1;
+                shopCollection[item.name] = (shopCollection[item.name] || 0) + 1;
                 persistShopSave();
                 
-                alert(`¡Has comprado "${item.name}" por ${item.price} PM!\n\n📦 La carta ha sido enviada directamente a tu BANCA / BAÚL DE RESERVA.\nPuedes armar y equipar tus decks en el Dashboard del Deck.`);
+                alert(`¡Has comprado "${item.name}" por ${item.price} PM!\n\n📦 La carta ha sido enviada directamente a tu BANCA / BAÚL DE RESERVA de este mundo.\nPuedes armar y equipar tus decks en el Dashboard del Deck.`);
                 renderShopRows();
             };
             
@@ -7111,26 +7282,24 @@ window.customShowShop = function() {
                 e.stopPropagation();
                 if (!canAddToDeck) return;
                 window.playHoverSound && window.playHoverSound();
-                if (isSynchroItem) {
-                    s.extra = s.extra || [];
-                    if (s.extra.length < 15) {
-                        s.extra.push(item.name);
+                if (isExtraShopItem) {
+                    if (shopExtra.length < 15) {
+                        shopExtra.push(item.name);
                         persistShopSave();
-                        alert(`¡${item.name} añadida a tu Extra Deck de Sincronía! (Total: ${s.extra.length}/15)`);
+                        alert(`¡${item.name} añadida a tu Extra Deck! (Total: ${shopExtra.length}/15)`);
                     } else {
-                        alert('Tu Extra Deck ya tiene el límite de 15 monstruos de Sincronía.');
+                        alert('Tu Extra Deck ya tiene el límite de 15 monstruos.');
                     }
                 } else {
-                    if (s.deck.length < 40) {
-                        let curActiveDeckKey = is5D ? (s.activeDeckMundo3 || 'Principal') : (s.activeDeck || 'Deck 1');
-                        s.deck.push(item.name);
+                    let curActiveDeckKey = isZexal ? (s.activeDeckMundo4 || 'Principal') : (is5D ? (s.activeDeckMundo3 || 'Principal') : (s.activeDeck || 'Deck 1'));
+                    if (shopDeck.length < 40) {
+                        shopDeck.push(item.name);
                         persistShopSave();
-                        alert(`¡${item.name} añadida a tu Deck activo ("${curActiveDeckKey}")! (Total: ${s.deck.length}/40)`);
+                        alert(`¡${item.name} añadida a tu Deck activo ("${curActiveDeckKey}")! (Total: ${shopDeck.length}/40)`);
                     } else {
-                        let curActiveDeckKey = is5D ? (s.activeDeckMundo3 || 'Principal') : (s.activeDeck || 'Deck 1');
-                        let lowest = findLowestMonsterInDeck(s.deck);
+                        let lowest = findLowestMonsterInDeck(shopDeck);
                         if (confirm(`Tu Deck activo ("${curActiveDeckKey}") ya tiene 40 cartas.\n¿Deseas equipar ${item.name} reemplazando a ${lowest.name} (ATK ${lowest.atk})?`)) {
-                            s.deck.splice(lowest.index, 1, item.name);
+                            shopDeck.splice(lowest.index, 1, item.name);
                             persistShopSave();
                             alert(`¡${item.name} equipada en tu Deck activo!\n(Reemplazó a ${lowest.name} de ATK ${lowest.atk})`);
                         } else {
@@ -7147,17 +7316,17 @@ window.customShowShop = function() {
                 e.stopPropagation();
                 if (!canRemoveFromDeck) return;
                 window.playHoverSound && window.playHoverSound();
-                if (isSynchroItem) {
-                    let idx = (s.extra || []).lastIndexOf(item.name);
+                if (isExtraShopItem) {
+                    let idx = shopExtra.lastIndexOf(item.name);
                     if (idx >= 0) {
-                        s.extra.splice(idx, 1);
+                        shopExtra.splice(idx, 1);
                         persistShopSave();
                         renderShopRows();
                     }
                 } else {
-                    let idx = s.deck.lastIndexOf(item.name);
+                    let idx = shopDeck.lastIndexOf(item.name);
                     if (idx >= 0) {
-                        s.deck.splice(idx, 1);
+                        shopDeck.splice(idx, 1);
                         persistShopSave();
                         renderShopRows();
                     }
@@ -8774,6 +8943,9 @@ window.customShowDeckEditor = function() {
     let workingDecks;
     let workingCollection;
     let currentActiveKey;
+    const savedClassicDeck = (s.decks && s.activeDeck && Array.isArray(s.decks[s.activeDeck]))
+        ? [...s.decks[s.activeDeck]]
+        : ((Array.isArray(s.deck) && !s.deck.some(c => (window.is5DCard && window.is5DCard(c)) || (window.isZexalCard && window.isZexalCard(c)))) ? [...s.deck] : [...DEF]);
 
     if (isZexal) {
         var isDeckInvalidEditor = !s.decksMundo4['Principal'] || s.decksMundo4['Principal'].length !== 40 || 
@@ -8851,34 +9023,37 @@ window.customShowDeckEditor = function() {
     if (currentDeckKey === 'Extra') currentDeckKey = hasExtraDeckWorld ? 'Principal' : 'Deck 1';
 
     function persistSave() {
+        let saveToPersist = s;
         if (isZexal) {
             if (s.activeDeckMundo4 === 'Extra') s.activeDeckMundo4 = 'Principal';
             s.decksMundo4 = workingDecks;
             s.activeDeckMundo4 = currentActiveKey;
-            s.decksMundo4['Extra'] = s.extra || [];
+            s.decksMundo4['Extra'] = [...(s.extra || [])];
             s.collectionMundo4 = workingCollection;
-            s.deck = [...(workingDecks[currentActiveKey] || [])];
+            saveToPersist = Object.assign({}, s, { deck: [...savedClassicDeck], extra: [] });
         } else if (is5D) {
             if (s.activeDeckMundo3 === 'Extra') s.activeDeckMundo3 = 'Principal';
             s.decksMundo3 = workingDecks;
             s.activeDeckMundo3 = currentActiveKey;
-            s.decksMundo3['Extra'] = s.extra || [];
+            s.decksMundo3['Extra'] = [...(s.extra || [])];
             s.collectionMundo3 = workingCollection;
-            s.deck = [...(workingDecks[currentActiveKey] || [])];
+            saveToPersist = Object.assign({}, s, { deck: [...savedClassicDeck], extra: [] });
         } else {
             if (s.activeDeck === 'Extra') s.activeDeck = Object.keys(workingDecks).filter(k => k !== 'Extra')[0] || 'Deck 1';
             s.decks = workingDecks;
             s.activeDeck = currentActiveKey;
             s.collection = workingCollection;
             s.deck = [...(workingDecks[currentActiveKey] || [])];
+            s.extra = [];
+            saveToPersist = s;
         }
         if (window.persistUserSave) {
-            window.persistUserSave(s);
+            window.persistUserSave(saveToPersist);
         } else {
             let curSaveKey = window.activeAccount ? ('FMR_SAVE_' + window.activeAccount) : 'FMR_REBORN_STORY_V3000';
-            origSet(curSaveKey, JSON.stringify(s));
-            origSet('FMR_REBORN_STORY_V3000', JSON.stringify(s));
-            if (window.nativeAPI && window.nativeAPI.setMemorySave) window.nativeAPI.setMemorySave(s);
+            origSet(curSaveKey, JSON.stringify(saveToPersist));
+            origSet('FMR_REBORN_STORY_V3000', JSON.stringify(saveToPersist));
+            if (window.nativeAPI && window.nativeAPI.setMemorySave) window.nativeAPI.setMemorySave(saveToPersist);
         }
     }
     
@@ -13561,12 +13736,42 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
         if (data && window.memorySave) {
           var hasNew = false;
           window.memorySave.collection = window.memorySave.collection || {};
-          if (data.collection) {
+          window.memorySave.collectionMundo3 = window.memorySave.collectionMundo3 || {};
+          window.memorySave.collectionMundo4 = window.memorySave.collectionMundo4 || {};
+          if (data.collection && typeof data.collection === 'object') {
             for (var cn in data.collection) {
-              var sVal = data.collection[cn];
-              var mVal = window.memorySave.collection[cn] || 0;
-              if (sVal > mVal) {
+              var sVal = Number(data.collection[cn]) || 0;
+              if (sVal <= 0) continue;
+              if ((window.isZexalCard && window.isZexalCard(cn)) || (window.isXyzCard && window.isXyzCard(cn))) {
+                if (sVal > (window.memorySave.collectionMundo4[cn] || 0)) {
+                  window.memorySave.collectionMundo4[cn] = sVal;
+                  hasNew = true;
+                }
+              } else if ((window.is5DCard && window.is5DCard(cn)) || (window.isSynchroCard && window.isSynchroCard(cn))) {
+                if (sVal > (window.memorySave.collectionMundo3[cn] || 0)) {
+                  window.memorySave.collectionMundo3[cn] = sVal;
+                  hasNew = true;
+                }
+              } else if (sVal > (window.memorySave.collection[cn] || 0)) {
                 window.memorySave.collection[cn] = sVal;
+                hasNew = true;
+              }
+            }
+          }
+          if (data.collectionMundo3 && typeof data.collectionMundo3 === 'object') {
+            for (var cn3 in data.collectionMundo3) {
+              var sVal3 = Number(data.collectionMundo3[cn3]) || 0;
+              if (sVal3 > (window.memorySave.collectionMundo3[cn3] || 0)) {
+                window.memorySave.collectionMundo3[cn3] = sVal3;
+                hasNew = true;
+              }
+            }
+          }
+          if (data.collectionMundo4 && typeof data.collectionMundo4 === 'object') {
+            for (var cn4 in data.collectionMundo4) {
+              var sVal4 = Number(data.collectionMundo4[cn4]) || 0;
+              if (sVal4 > (window.memorySave.collectionMundo4[cn4] || 0)) {
+                window.memorySave.collectionMundo4[cn4] = sVal4;
                 hasNew = true;
               }
             }
@@ -13651,13 +13856,43 @@ document.addEventListener('DOMContentLoaded', function _injectCustomCards() {
         if (!saveToUpdate) saveToUpdate = {};
 
         var added = 0;
-        if (serverSave.collection) {
-          saveToUpdate.collection = saveToUpdate.collection || {};
+        saveToUpdate.collection = saveToUpdate.collection || {};
+        saveToUpdate.collectionMundo3 = saveToUpdate.collectionMundo3 || {};
+        saveToUpdate.collectionMundo4 = saveToUpdate.collectionMundo4 || {};
+        if (serverSave.collection && typeof serverSave.collection === 'object') {
           for (var c in serverSave.collection) {
-            var sc = serverSave.collection[c];
-            var mc = saveToUpdate.collection[c] || 0;
-            if (sc > mc) {
+            var sc = Number(serverSave.collection[c]) || 0;
+            if (sc <= 0) continue;
+            if ((window.isZexalCard && window.isZexalCard(c)) || (window.isXyzCard && window.isXyzCard(c))) {
+              if (sc > (saveToUpdate.collectionMundo4[c] || 0)) {
+                saveToUpdate.collectionMundo4[c] = sc;
+                added++;
+              }
+            } else if ((window.is5DCard && window.is5DCard(c)) || (window.isSynchroCard && window.isSynchroCard(c))) {
+              if (sc > (saveToUpdate.collectionMundo3[c] || 0)) {
+                saveToUpdate.collectionMundo3[c] = sc;
+                added++;
+              }
+            } else if (sc > (saveToUpdate.collection[c] || 0)) {
               saveToUpdate.collection[c] = sc;
+              added++;
+            }
+          }
+        }
+        if (serverSave.collectionMundo3 && typeof serverSave.collectionMundo3 === 'object') {
+          for (var c3 in serverSave.collectionMundo3) {
+            var sc3 = Number(serverSave.collectionMundo3[c3]) || 0;
+            if (sc3 > (saveToUpdate.collectionMundo3[c3] || 0)) {
+              saveToUpdate.collectionMundo3[c3] = sc3;
+              added++;
+            }
+          }
+        }
+        if (serverSave.collectionMundo4 && typeof serverSave.collectionMundo4 === 'object') {
+          for (var c4 in serverSave.collectionMundo4) {
+            var sc4 = Number(serverSave.collectionMundo4[c4]) || 0;
+            if (sc4 > (saveToUpdate.collectionMundo4[c4] || 0)) {
+              saveToUpdate.collectionMundo4[c4] = sc4;
               added++;
             }
           }
